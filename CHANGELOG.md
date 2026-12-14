@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Viewer plugins for srf-viz (`viz/`): Qt `opencr_srf::viz_qt`, terminal `opencr_srf::viz_tui` and web `opencr_srf::viz_web` (`plugins/opencr.js`) — the driver's diagnostics status at a glance; built only where the srf-viz targets exist.
 - `OpenCrNode` publishes the board's health on `diagnostics` (connected, port, errors, status age, battery, wheel temperatures/currents, uptime).
 
 - `opencr_srf::OpenCrNode`: one node that starts the board link, registers the hardware interface with `context.controls()` and the IMU with `context.sensors()`, configured through srf parameters.

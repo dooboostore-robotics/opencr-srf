@@ -88,6 +88,27 @@ sudo cp udev/99-opencr.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 ```
 
+## Viewer plugins
+
+Optional panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers — Qt, terminal and web — showing the board's `diagnostics` status (from `OpenCrNode`): level and message, **battery voltage (≈ % for a 3S pack), wheel temperatures and currents, last error**, link counters, uptime. "no data" when nothing arrived for 3 s. The Qt and web panels also have a **Beep** button that calls the robot's `buzzer` service (`srf::msgs::BuzzerRequest`; in the web viewer through `host.beep` → the gateway's `buzzer` RPC) — it does nothing if the robot app offers no such service. They only read topics, never the device, so they work from a viewer on another machine.
+
+| Viewer | Library (`viz/`) | Register in the viewer's main | Plugin id |
+|---|---|---|---|
+| Qt | `opencr_srf::viz_qt` (`viz/qt/opencr_srf_qt_plugin.hpp`) | `opencr_srf::viz::register_qt_plugin(registry);` | `opencr` (dock "OpenCR") |
+| Terminal | `opencr_srf::viz_tui` (`viz/tui/opencr_srf_tui_plugin.hpp`) | `opencr_srf::viz::register_tui_plugin(registry);` | `opencr` (tab "OpenCR") |
+| Web | `opencr_srf::viz_web` (`viz/web/opencr_srf_web_plugin.hpp`) | `opencr_srf::viz::register_web_plugin(registry);` | `opencr` (panel "OpenCR") |
+
+Each `register_*_plugin` takes an optional status name — the node's `diagnostics_name`, default `"OpenCR"`. The web plugin is a `srf::viz_web::VizWebPlugin`: its `configure()` adds this repo's `viz/web/www` (holding `plugins/opencr.js`) to the gateway's static folders, so the app needs no copy of the JS.
+
+Each library is built only where its srf-viz target exists (`srf::viz`, `srf::viz_tui`, `srf::viz_web`). The viewer apps are built inside the srf-viz build, which does not add this driver, so an app viewer adds `viz/` itself — adding it more than once is safe:
+
+```cmake
+add_subdirectory(<path>/opencr-srf/viz ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_viz)
+target_link_libraries(my_viz_web PRIVATE opencr_srf::viz_web)   # or opencr_srf::viz_qt · opencr_srf::viz_tui
+```
+
+This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`, which builds the plugins when srf-viz was added before the driver. Example: srf-examples' `recycling-ws/viz/web`, `default-ws/viz/web` and `default-ws/viz/qt`.
+
 ## Simulator
 
 Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
@@ -108,6 +129,7 @@ src/                 opencr_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  op
 tests/               test_opencr.cpp  test_opencr_serial.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules
+viz/                 viewer plugins: qt/ tui/ web/ (+ web/www/plugins/opencr.js) — see "Viewer plugins"
 ```
 
 ## License
