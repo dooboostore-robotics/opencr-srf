@@ -10,8 +10,8 @@ Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAM
 | Device | `opencr_srf::OpenCrSerial` | USB serial link to the firmware: wheel speeds by inverse kinematics, arm targets, torque, reboot, buzzer; a reader thread parses state, IMU and errors; reconnects on unplug. |
 | Device interface | `opencr_srf::OpenCrDevice` | What the nodes talk to. Implement it to plug in a simulator stand-in. |
 | Line protocol | `opencr_protocol.hpp` | Pure parse/format helpers for the firmware's text lines, gyro-bias tracking, stale arm command filter. Unit-tested. |
-| Control node | `opencr_srf::OpenCrControl` | An `srf::control::Control` (ros2_control-style hardware interface) exposing the joint state and command interfaces below. |
-| Sensor node | `opencr_srf::OpenCrImu` | An `srf::sensor::Sensor` that publishes `srf::msgs::Imu`. |
+| Control node | `opencr_srf::OpenCrControl` | An `srf_engine::control::Control` (ros2_control-style hardware interface) exposing the joint state and command interfaces below. |
+| Sensor node | `opencr_srf::OpenCrImu` | An `srf_engine::sensor::Sensor` that publishes `srf_engine::msgs::Imu`. |
 | Firmware | `firmware/` | The Arduino sketch for the OpenCR board and its build/upload scripts — see [firmware/README.md](firmware/README.md). |
 
 ## Interfaces and topics
@@ -70,7 +70,7 @@ The driver needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine
 ### 4. Build
 
 ```bash
-cmake --build build -j
+cmake --build build -j 4
 ```
 
 ### 5. Test
@@ -91,7 +91,7 @@ This drives the real serial code (`OpenCrSerial`) against a pseudo-terminal that
 
 ### 7. Use it in your project
 
-With CMake's FetchContent — nothing to clone by hand (srf-engine comes along unless your project already has `srf::core`):
+With CMake's FetchContent — nothing to clone by hand (srf-engine comes along unless your project already has `srf_engine::srf_engine`):
 
 ```cmake
 cmake_minimum_required(VERSION 3.25)
@@ -128,7 +128,7 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 - **`Permission denied` opening `/dev/ttyACM0` on Linux** — add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again) or install the [udev rule](#stable-device-name-udev).
 - **Connected but nothing moves** — the board still runs the stock ROBOTIS firmware, which speaks a different protocol: flash the one in [firmware/](firmware/README.md). The node's `diagnostics` status (`srf topic echo diagnostics`) shows bad lines and the last error.
 - **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
-- **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once. Use `cmake --build build -j 4`, or configure with `-G Ninja`, which picks a sensible number by itself.
+- **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
 
 ## Use it in your srf project
 
@@ -141,7 +141,7 @@ Add the library to your build as in [Getting started › 7](#7-use-it-in-your-pr
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
 opencr_srf::OpenCrNode opencr(context,
     std::make_unique<opencr_srf::OpenCrSerial>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
-// controllers (srf::control::ControllerManager) claim opencr.control()'s interfaces; then run the loops once:
+// controllers (srf_engine::control::ControllerManager) claim opencr.control()'s interfaces; then run the loops once:
 context.sensors().start();
 context.controls().start();
 ```
@@ -176,7 +176,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 
 ## Viewer plugins
 
-Optional panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers — Qt, terminal and web — showing the board's `diagnostics` status (from `OpenCrNode`): level and message, **battery voltage (≈ % for a 3S pack), wheel temperatures and currents, last error**, link counters, uptime. "no data" when nothing arrived for 3 s. The Qt and web panels also have a **Beep** button that calls the robot's `buzzer` service (`srf::msgs::BuzzerRequest`; in the web viewer through `host.beep` → the gateway's `buzzer` RPC) — it does nothing if the robot app offers no such service. They only read topics, never the device, so they work from a viewer on another machine.
+Optional panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers — Qt, terminal and web — showing the board's `diagnostics` status (from `OpenCrNode`): level and message, **battery voltage (≈ % for a 3S pack), wheel temperatures and currents, last error**, link counters, uptime. "no data" when nothing arrived for 3 s. The Qt and web panels also have a **Beep** button that calls the robot's `buzzer` service (`srf_engine::msgs::BuzzerRequest`; in the web viewer through `host.beep` → the gateway's `buzzer` RPC) — it does nothing if the robot app offers no such service. They only read topics, never the device, so they work from a viewer on another machine.
 
 | Viewer | Library (`viz/`) | Register in the viewer's main | Plugin id |
 |---|---|---|---|
@@ -184,9 +184,9 @@ Optional panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-vi
 | Terminal | `opencr_srf::viz_tui` (`viz/tui/opencr_srf_tui_plugin.hpp`) | `opencr_srf::viz::register_tui_plugin(registry);` | `opencr` (tab "OpenCR") |
 | Web | `opencr_srf::viz_web` (`viz/web/opencr_srf_web_plugin.hpp`) | `opencr_srf::viz::register_web_plugin(registry);` | `opencr` (panel "OpenCR") |
 
-Each `register_*_plugin` takes an optional status name — the node's `diagnostics_name`, default `"OpenCR"`. The web plugin is a `srf::viz_web::VizWebPlugin`: its `configure()` adds this repo's `viz/web/www` (holding `plugins/opencr.js`) to the gateway's static folders, so the app needs no copy of the JS.
+Each `register_*_plugin` takes an optional status name — the node's `diagnostics_name`, default `"OpenCR"`. The web plugin is a `srf_viz::web::VizWebPlugin`: its `configure()` adds this repo's `viz/web/www` (holding `plugins/opencr.js`) to the gateway's static folders, so the app needs no copy of the JS.
 
-Each library is built only where its srf-viz target exists (`srf::viz`, `srf::viz_tui`, `srf::viz_web`). The viewer apps are built inside the srf-viz build, which does not add this driver, so an app viewer adds `viz/` itself — adding it more than once is safe:
+Each library is built only where its srf-viz target exists (`srf_viz::qt`, `srf_viz::tui`, `srf_viz::web`). The viewer apps are built inside the srf-viz build, which does not add this driver, so an app viewer adds `viz/` itself — adding it more than once is safe:
 
 ```cmake
 add_subdirectory(<path>/opencr-srf/viz ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_viz)
