@@ -34,7 +34,7 @@
 //   SBC -> OpenCR : AR,1 | AR,<6 fields 0/1>            (reboot arm DYNAMIXELs, clears hardware error)
 //   OpenCR -> SBC : M,<5 x (pos rad|m, vel, current A)>,<5 temps C>   (nan = not read yet, temp -1 = unknown)
 //   OpenCR -> SBC : F,<5 hardware errors>               (like E: on change, then every ERR_REPEAT_MS while non-zero; -1 = no response)
-//   Arm: no A for ARM_CMD_TIMEOUT_MS -> hold current pose. Details: arm_config.h, srf-recycling-ws/firmware/opencr/README.md
+//   Arm: no A for ARM_CMD_TIMEOUT_MS -> hold current pose. Details: arm_config.h, ../README.md
 #include <DynamixelSDK.h>
 #include <IMU.h>
 #include <math.h>
