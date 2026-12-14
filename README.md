@@ -128,6 +128,7 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 - **`Permission denied` opening `/dev/ttyACM0` on Linux** — add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again) or install the [udev rule](#stable-device-name-udev).
 - **Connected but nothing moves** — the board still runs the stock ROBOTIS firmware, which speaks a different protocol: flash the one in [firmware/](firmware/README.md). The node's `diagnostics` status (`srf topic echo diagnostics`) shows bad lines and the last error.
 - **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
+- **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once. Use `cmake --build build -j 4`, or configure with `-G Ninja`, which picks a sensible number by itself.
 
 ## Use it in your srf project
 
