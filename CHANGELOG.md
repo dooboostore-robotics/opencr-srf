@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- One-step build: when srf-engine is not next to the repo, CMake fetches it from GitHub (`SRF_ENGINE_GIT_TAG`, default `main`); README "Quick start" and FetchContent usage.
 - Viewer plugins for srf-viz (`viz/`): Qt `opencr_srf::viz_qt`, terminal `opencr_srf::viz_tui` and web `opencr_srf::viz_web` (`plugins/opencr.js`) — the driver's diagnostics status at a glance; built only where the srf-viz targets exist.
 - `OpenCrNode` publishes the board's health on `diagnostics` (connected, port, errors, status age, battery, wheel temperatures/currents, uptime).
 

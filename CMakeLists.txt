@@ -1,18 +1,23 @@
 cmake_minimum_required(VERSION 3.25)
 project(opencr_srf VERSION 0.0.1 LANGUAGES CXX)
 
-# srf::core comes from the parent project, or from a srf-engine checkout (default: next to this repo).
+# srf::core comes from the parent project, a srf-engine checkout (default: next to this repo),
+# or — when neither is there — GitHub, fetched once on the first configure (SRF_ENGINE_GIT_TAG).
 if(NOT TARGET srf::core)
-  set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout")
-  if(NOT EXISTS "${SRF_ENGINE_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "opencr_srf needs srf-engine: clone https://github.com/dooboostore-robotics/srf-engine next to this repo, or pass -DSRF_ENGINE_DIR=/path/to/srf-engine")
-  endif()
+  set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout (fetched from GitHub when missing)")
+  set(SRF_ENGINE_GIT_TAG "main" CACHE STRING "srf-engine branch or tag to fetch when there is no checkout")
   set(CMAKE_CXX_STANDARD 20)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
   set(CMAKE_CXX_EXTENSIONS OFF)
   set(SRF_BUILD_TESTS OFF)
   set(SRF_BUILD_BENCH OFF)
-  add_subdirectory(${SRF_ENGINE_DIR} srf_engine_build)
+  if(EXISTS "${SRF_ENGINE_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_ENGINE_DIR} srf_engine_build)
+  else()
+    include(FetchContent)
+    FetchContent_Declare(srf_engine GIT_REPOSITORY https://github.com/dooboostore-robotics/srf-engine.git GIT_TAG ${SRF_ENGINE_GIT_TAG} GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(srf_engine)
+  endif()
 endif()
 
 option(OPENCR_SRF_BUILD_TESTS "Build opencr_srf tests" ${PROJECT_IS_TOP_LEVEL})

@@ -30,6 +30,15 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 |---|---|---|---|
 | `imu` | `Imu` | `imu_link` | as fast as the board sends it (~20 Hz) |
 
+## Quick start
+
+One command line — srf-engine is fetched automatically on the first configure if it is not next to this repo:
+
+```bash
+git clone https://github.com/dooboostore-robotics/opencr-srf.git && cd opencr-srf
+cmake -S . -B build && cmake --build build -j && ctest --test-dir build
+```
+
 ## Requirements
 
 - C++20, CMake ≥ 3.25, Linux or macOS (POSIX serial)
@@ -37,6 +46,17 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 - The firmware in [firmware/](firmware/) flashed on the board — the stock ROBOTIS firmware speaks a different protocol.
 
 ## Use it in your srf project
+
+With CMake's FetchContent — nothing to clone by hand (srf-engine comes along unless your project already has `srf::core`):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(opencr_srf GIT_REPOSITORY https://github.com/dooboostore-robotics/opencr-srf.git GIT_TAG main)
+FetchContent_MakeAvailable(opencr_srf)
+target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
+```
+
+Or as a git submodule next to srf-engine (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does):
 
 ```bash
 git submodule add https://github.com/dooboostore-robotics/opencr-srf.git opencr-srf
@@ -116,7 +136,7 @@ Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a re
 ## Build and test on its own
 
 ```bash
-cmake -S . -B build          # finds srf-engine next to this repo, or -DSRF_ENGINE_DIR=/path/to/srf-engine
+cmake -S . -B build          # srf-engine: next to this repo, -DSRF_ENGINE_DIR=/path, or fetched from GitHub (-DSRF_ENGINE_GIT_TAG=main)
 cmake --build build -j
 ctest --test-dir build
 ```
