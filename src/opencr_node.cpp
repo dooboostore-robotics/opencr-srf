@@ -6,12 +6,17 @@
 #include "opencr_srf/opencr_device.hpp"
 #include "opencr_srf/opencr_imu.hpp"
 #include "srf/control/control_manager.hpp"
+#include "srf/msgs.hpp"
+#include "srf/util/strings.hpp"
 #include "srf/sensor/sensor_manager.hpp"
 
 namespace opencr_srf {
 
 namespace {
 bool positive(double value) { return value > 0.0; }
+void add_value(srf::msgs::DiagnosticStatus& status, std::string key, std::string value) {
+  status.values.push_back(srf::msgs::KeyValue{std::move(key), std::move(value)});
+}
 }  // namespace
 
 OpenCrNode::OpenCrNode(srf::Context& context, std::unique_ptr<OpenCrDevice> device, std::string name,
@@ -30,6 +35,10 @@ OpenCrNode::OpenCrNode(srf::Context& context, OpenCrDevice& device, std::string 
   const std::string imu_topic = declare_parameter<std::string>("imu_topic", "imu");
   const std::string imu_frame = declare_parameter<std::string>("imu_frame", "imu_link");
   const double imu_period = declare_parameter<double>("imu_period", 0.02, positive);
+  const double diagnostics_period = declare_parameter<double>("diagnostics_period", 1.0, positive);
+  data_timeout_ = declare_parameter<double>("data_timeout", 2.0, positive);
+  diagnostics_name_ = declare_parameter<std::string>("diagnostics_name", "OpenCR");
+  hardware_id_ = declare_parameter<std::string>("hardware_id", "");
   device_.start();
   control_ = std::make_unique<OpenCrControl>(device_, wheel_radius, wheel_separation);
   imu_ = std::make_unique<OpenCrImu>(context, device_, imu_topic, imu_frame);
@@ -39,12 +48,50 @@ OpenCrNode::OpenCrNode(srf::Context& context, OpenCrDevice& device, std::string 
   if (!context.sensors().add(*imu_, this->name() + "/imu", imu_period)) {
     logger().warn("OpenCrNode: could not register sensor '%s/imu'", this->name().c_str());
   }
+  diagnostics_timer_ = create_timer(diagnostics_period, [this] { publish_diagnostics(); });
 }
 
 OpenCrNode::~OpenCrNode() {
+  diagnostics_timer_.cancel();
   context().sensors().remove(name() + "/imu");
   context().controls().remove(name() + "/control");
   device_.stop();
+}
+
+void OpenCrNode::publish_diagnostics() {
+  srf::msgs::DiagnosticStatus status;
+  status.name = diagnostics_name_.value();
+  status.hardware_id = hardware_id_.value().empty() ? device_.port() : hardware_id_.value();
+  const double status_age = device_.status_age();
+  const auto board = device_.status();
+  if (!device_.is_connected()) {
+    status.level = 2;
+    status.message = "not connected";
+  } else if (!board || status_age > data_timeout_.value()) {
+    status.level = 1;
+    status.message = board ? "board status is stale" : "no board status yet";
+  } else {
+    status.level = 0;
+    status.message = "ok";
+  }
+  add_value(status, "connected", device_.is_connected() ? "true" : "false");
+  add_value(status, "port", device_.port());
+  add_value(status, "bad_lines", std::to_string(device_.bad_lines()));
+  add_value(status, "errors", std::to_string(device_.error_count()));
+  add_value(status, "last_error", device_.last_error().empty() ? "-" : device_.last_error());
+  add_value(status, "status_age", srf::strings::fixed(status_age));
+  if (board) {
+    add_value(status, "battery", srf::strings::fixed(board->battery_voltage));
+    add_value(status, "left_temperature", srf::strings::fixed(board->left_temperature));
+    add_value(status, "right_temperature", srf::strings::fixed(board->right_temperature));
+    add_value(status, "left_current", srf::strings::fixed(board->left_current));
+    add_value(status, "right_current", srf::strings::fixed(board->right_current));
+    add_value(status, "uptime_ms", srf::strings::fixed(board->uptime_ms));
+  }
+  srf::msgs::DiagnosticArray array;
+  array.header.stamp = now();
+  array.status.push_back(std::move(status));
+  publish("diagnostics", std::move(array));
 }
 
 }  // namespace opencr_srf

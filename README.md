@@ -65,6 +65,10 @@ context.controls().start();
 | `wheel_radius` / `wheel_separation` | `0.033` / `0.287` m |
 | `control_read_period` / `control_write_period` | `0.02` / `0.02` s |
 | `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s |
+| `diagnostics_period` / `data_timeout` | `1.0` / `2.0` s |
+| `diagnostics_name` / `hardware_id` | `OpenCR` / `""` (= port) |
+
+The node publishes the board's health on `diagnostics` once a second: connected, port, bad lines, errors, last error, status age, battery, wheel temperatures and currents, uptime.
 
 `OpenCrSerial(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
 

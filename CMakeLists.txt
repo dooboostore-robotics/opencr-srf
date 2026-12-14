@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(opencr_srf VERSION 0.1.0 LANGUAGES CXX)
+project(opencr_srf VERSION 0.0.1 LANGUAGES CXX)
 
 # srf::core comes from the parent project, or from a srf-engine checkout (default: next to this repo).
 if(NOT TARGET srf::core)

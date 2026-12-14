@@ -5,6 +5,7 @@
 #include <string>
 
 #include "srf/node.hpp"
+#include "srf/time/timer.hpp"
 
 namespace opencr_srf {
 
@@ -20,7 +21,9 @@ class OpenCrImu;
 //   wheel_radius 0.033 m, wheel_separation 0.287 m (TurtleBot3 Waffle Pi),
 //   control_read_period 0.02 s, control_write_period 0.02 s,
 //   imu_topic "imu", imu_frame "imu_link", imu_period 0.02 s
-// Registered as "<name>/control" and "<name>/imu".
+//   diagnostics_period 1.0 s, data_timeout 2.0 s, diagnostics_name "OpenCR", hardware_id "" (= the serial port)
+// Registered as "<name>/control" and "<name>/imu". Publishes its health on `diagnostics`
+// (connected, port, bad lines, errors, last error, status age, battery, wheel temperatures/currents, uptime).
 class OpenCrNode final : public srf::Node {
  public:
   OpenCrNode(srf::Context& context, std::unique_ptr<OpenCrDevice> device, std::string name = "opencr",
@@ -33,10 +36,16 @@ class OpenCrNode final : public srf::Node {
   [[nodiscard]] OpenCrControl& control() { return *control_; }
 
  private:
+  void publish_diagnostics();
+
   std::unique_ptr<OpenCrDevice> owned_;
   OpenCrDevice& device_;
   std::unique_ptr<OpenCrControl> control_;
   std::unique_ptr<OpenCrImu> imu_;
+  srf::Parameter<double> data_timeout_;
+  srf::Parameter<std::string> diagnostics_name_;
+  srf::Parameter<std::string> hardware_id_;
+  srf::Timer diagnostics_timer_;
 };
 
 }  // namespace opencr_srf

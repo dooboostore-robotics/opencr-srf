@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `OpenCrNode` publishes the board's health on `diagnostics` (connected, port, errors, status age, battery, wheel temperatures/currents, uptime).
+
 - `opencr_srf::OpenCrNode`: one node that starts the board link, registers the hardware interface with `context.controls()` and the IMU with `context.sensors()`, configured through srf parameters.
 - Device: `OpenCrSerial` (USB serial link with a reader thread and reconnect on unplug) behind the `OpenCrDevice` interface, so a simulator stand-in can be plugged in.
 - Pure line protocol helpers (`opencr_protocol.hpp`), gyro-bias tracking and a stale arm command filter.
