@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "srf/context.hpp"
-#include "srf/sensor/sensor.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_engine/sensor/sensor.hpp"
 
 namespace opencr_srf {
 
@@ -11,9 +11,9 @@ class OpenCrDevice;
 
 // Sensor logic layer for OpenCR (IMU).
 // OpenCrControl owns the physical device (OpenCrSerial) lifecycle; this only reads and publishes the latest IMU.
-class OpenCrImu final : public srf::sensor::Sensor {
+class OpenCrImu final : public srf_engine::sensor::Sensor {
  public:
-  OpenCrImu(srf::Context& context, OpenCrDevice& opencr, std::string topic = "imu",
+  OpenCrImu(srf_engine::Context& context, OpenCrDevice& opencr, std::string topic = "imu",
             std::string frame_id = "imu_link");
 
   [[nodiscard]] bool is_connected() const override;

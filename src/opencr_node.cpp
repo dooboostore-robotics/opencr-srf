@@ -5,28 +5,28 @@
 #include "opencr_srf/opencr_control.hpp"
 #include "opencr_srf/opencr_device.hpp"
 #include "opencr_srf/opencr_imu.hpp"
-#include "srf/control/control_manager.hpp"
-#include "srf/msgs.hpp"
-#include "srf/util/strings.hpp"
-#include "srf/sensor/sensor_manager.hpp"
+#include "srf_engine/control/control_manager.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/util/strings.hpp"
+#include "srf_engine/sensor/sensor_manager.hpp"
 
 namespace opencr_srf {
 
 namespace {
 bool positive(double value) { return value > 0.0; }
-void add_value(srf::msgs::DiagnosticStatus& status, std::string key, std::string value) {
-  status.values.push_back(srf::msgs::KeyValue{std::move(key), std::move(value)});
+void add_value(srf_engine::msgs::DiagnosticStatus& status, std::string key, std::string value) {
+  status.values.push_back(srf_engine::msgs::KeyValue{std::move(key), std::move(value)});
 }
 }  // namespace
 
-OpenCrNode::OpenCrNode(srf::Context& context, std::unique_ptr<OpenCrDevice> device, std::string name,
-                       std::map<std::string, srf::ParamValue> parameters)
+OpenCrNode::OpenCrNode(srf_engine::Context& context, std::unique_ptr<OpenCrDevice> device, std::string name,
+                       std::map<std::string, srf_engine::ParamValue> parameters)
     : OpenCrNode(context, *device, std::move(name), std::move(parameters)) {
   owned_ = std::move(device);
 }
 
-OpenCrNode::OpenCrNode(srf::Context& context, OpenCrDevice& device, std::string name,
-                       std::map<std::string, srf::ParamValue> parameters)
+OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::string name,
+                       std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)), device_(device) {
   const double wheel_radius = declare_parameter<double>("wheel_radius", 0.033, positive);
   const double wheel_separation = declare_parameter<double>("wheel_separation", 0.287, positive);
@@ -59,7 +59,7 @@ OpenCrNode::~OpenCrNode() {
 }
 
 void OpenCrNode::publish_diagnostics() {
-  srf::msgs::DiagnosticStatus status;
+  srf_engine::msgs::DiagnosticStatus status;
   status.name = diagnostics_name_.value();
   status.hardware_id = hardware_id_.value().empty() ? device_.port() : hardware_id_.value();
   const double status_age = device_.status_age();
@@ -79,16 +79,16 @@ void OpenCrNode::publish_diagnostics() {
   add_value(status, "bad_lines", std::to_string(device_.bad_lines()));
   add_value(status, "errors", std::to_string(device_.error_count()));
   add_value(status, "last_error", device_.last_error().empty() ? "-" : device_.last_error());
-  add_value(status, "status_age", srf::strings::fixed(status_age));
+  add_value(status, "status_age", srf_engine::strings::fixed(status_age));
   if (board) {
-    add_value(status, "battery", srf::strings::fixed(board->battery_voltage));
-    add_value(status, "left_temperature", srf::strings::fixed(board->left_temperature));
-    add_value(status, "right_temperature", srf::strings::fixed(board->right_temperature));
-    add_value(status, "left_current", srf::strings::fixed(board->left_current));
-    add_value(status, "right_current", srf::strings::fixed(board->right_current));
-    add_value(status, "uptime_ms", srf::strings::fixed(board->uptime_ms));
+    add_value(status, "battery", srf_engine::strings::fixed(board->battery_voltage));
+    add_value(status, "left_temperature", srf_engine::strings::fixed(board->left_temperature));
+    add_value(status, "right_temperature", srf_engine::strings::fixed(board->right_temperature));
+    add_value(status, "left_current", srf_engine::strings::fixed(board->left_current));
+    add_value(status, "right_current", srf_engine::strings::fixed(board->right_current));
+    add_value(status, "uptime_ms", srf_engine::strings::fixed(board->uptime_ms));
   }
-  srf::msgs::DiagnosticArray array;
+  srf_engine::msgs::DiagnosticArray array;
   array.header.stamp = now();
   array.status.push_back(std::move(status));
   publish("diagnostics", std::move(array));

@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "srf/msgs.hpp"
+#include "srf_engine/msgs.hpp"
 
 #include "opencr_srf/opencr_device.hpp"
 
@@ -18,7 +18,7 @@ namespace opencr_srf {
 std::optional<std::pair<std::string, std::vector<double>>> split_line(const std::string& line);
 
 std::optional<BoardStatus> parse_status(const std::vector<double>& values);
-std::optional<srf::msgs::Imu> parse_imu(const std::vector<double>& values);
+std::optional<srf_engine::msgs::Imu> parse_imu(const std::vector<double>& values);
 std::optional<std::pair<int, int>> parse_errors(const std::vector<double>& values);
 std::optional<bool> arm_connected(const std::vector<double>& values);
 

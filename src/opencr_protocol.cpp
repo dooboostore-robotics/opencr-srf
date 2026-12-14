@@ -76,11 +76,11 @@ std::optional<BoardStatus> parse_status(const std::vector<double>& values) {
   return status;
 }
 
-std::optional<srf::msgs::Imu> parse_imu(const std::vector<double>& values) {
+std::optional<srf_engine::msgs::Imu> parse_imu(const std::vector<double>& values) {
   if (values.size() < 10) {
     return std::nullopt;
   }
-  srf::msgs::Imu imu;
+  srf_engine::msgs::Imu imu;
   imu.header.stamp = 0.0;
   imu.header.frame_id = "imu_link";
   imu.angular_velocity = {values[0], values[1], values[2]};

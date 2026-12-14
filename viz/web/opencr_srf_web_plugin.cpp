@@ -25,9 +25,9 @@ std::string module_path(const std::string& status_name) {
 OpenCrWebPlugin::OpenCrWebPlugin(const std::string& status_name)
     : VizWebPlugin({"opencr", "OpenCR", module_path(status_name)}) {}
 
-void OpenCrWebPlugin::configure(srf::viz_web::VizWebHost& host) { host.add_www(OPENCR_SRF_VIZ_WEB_WWW); }
+void OpenCrWebPlugin::configure(srf_viz::web::VizWebHost& host) { host.add_www(OPENCR_SRF_VIZ_WEB_WWW); }
 
-void register_web_plugin(srf::viz_web::VizWebPluginRegistry& registry, std::string status_name) {
+void register_web_plugin(srf_viz::web::VizWebPluginRegistry& registry, std::string status_name) {
   registry.add("opencr", [status_name] { return std::make_unique<OpenCrWebPlugin>(status_name); });
 }
 

@@ -3,13 +3,13 @@
 #include <utility>
 
 #include "opencr_srf/opencr_device.hpp"
-#include "srf/qos.hpp"
+#include "srf_engine/qos.hpp"
 
 namespace opencr_srf {
 
-OpenCrImu::OpenCrImu(srf::Context& context, OpenCrDevice& opencr, std::string topic,
+OpenCrImu::OpenCrImu(srf_engine::Context& context, OpenCrDevice& opencr, std::string topic,
                      std::string frame_id)
-    : srf::sensor::Sensor(context), opencr_(opencr), topic_(std::move(topic)),
+    : srf_engine::sensor::Sensor(context), opencr_(opencr), topic_(std::move(topic)),
       frame_id_(std::move(frame_id)) {}
 
 bool OpenCrImu::is_connected() const { return opencr_.is_connected(); }
@@ -21,7 +21,7 @@ bool OpenCrImu::read(double time, double period) {
     imu->header.stamp = now();
     imu->header.frame_id = frame_id_;
     if (!topic_.empty()) {
-      context().topics().publish<srf::msgs::Imu>(topic_, std::move(*imu), srf::QOS_SENSOR_DATA);
+      context().topics().publish<srf_engine::msgs::Imu>(topic_, std::move(*imu), srf_engine::QOS_SENSOR_DATA);
     }
   }
   return opencr_.is_connected();

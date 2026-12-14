@@ -95,7 +95,7 @@ SRF_TEST(opencr_serial_pty_roundtrip) {
     CHECK_NEAR(1.0, imu->orientation.w, 1e-9);
   }
 
-  opencr.write(srf::msgs::Twist{{0.1, 0.0, 0.0}, {0.0, 0.0, 0.5}});
+  opencr.write(srf_engine::msgs::Twist{{0.1, 0.0, 0.0}, {0.0, 0.0, 0.5}});
   std::string commands;
   for (int i = 0; i < 20 && commands.find("C,") == std::string::npos; ++i) {
     opencr.tick();

@@ -6,8 +6,8 @@
 #include <optional>
 #include <string>
 
-#include "srf/hardware/hardware.hpp"
-#include "srf/msgs.hpp"
+#include "srf_engine/hardware/hardware.hpp"
+#include "srf_engine/msgs.hpp"
 
 namespace opencr_srf {
 
@@ -34,9 +34,9 @@ struct BoardStatus {
 };
 
 // Device interface shared by the real OpenCrSerial and the simulator OpenCR.
-class OpenCrDevice : public srf::hardware::Hardware {
+class OpenCrDevice : public srf_engine::hardware::Hardware {
  public:
-  virtual void write(const srf::msgs::Twist& command) = 0;
+  virtual void write(const srf_engine::msgs::Twist& command) = 0;
   virtual void write_arm(const std::array<double, 5>& position) = 0;
   virtual void set_arm_torque(bool enabled) = 0;
   virtual void set_arm_torque_joints(const std::array<int, 5>& on) { (void)on; }  // per joint (joint1~4, gripper: 1 on, 0 off, -1 unchanged) — ignored by the sim
@@ -44,7 +44,7 @@ class OpenCrDevice : public srf::hardware::Hardware {
   virtual void reboot_arm(const std::array<bool, 5>& joints) = 0;
   virtual void tick() = 0;
 
-  [[nodiscard]] virtual std::optional<srf::msgs::Imu> consume_imu() = 0;
+  [[nodiscard]] virtual std::optional<srf_engine::msgs::Imu> consume_imu() = 0;
   [[nodiscard]] virtual ArmStatus arm_status() const = 0;
 
   [[nodiscard]] virtual double left_position() const = 0;

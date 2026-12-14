@@ -11,7 +11,7 @@
 #include <thread>
 #include <utility>
 
-#include "srf/msgs.hpp"
+#include "srf_engine/msgs.hpp"
 
 #include "opencr_srf/opencr_device.hpp"
 
@@ -38,7 +38,7 @@ class OpenCrSerial final : public OpenCrDevice {
   void connect() override;
   void disconnect() override;
 
-  void write(const srf::msgs::Twist& command) override;
+  void write(const srf_engine::msgs::Twist& command) override;
   void write_arm(const std::array<double, 5>& position) override;  // NaN = hold that joint
   void set_arm_torque(bool enabled) override;
   void set_arm_torque_joints(const std::array<int, 5>& on) override;
@@ -49,7 +49,7 @@ class OpenCrSerial final : public OpenCrDevice {
   void tick() override;
 
   [[nodiscard]] bool is_connected() const override { return connected_.load(); }
-  [[nodiscard]] std::optional<srf::msgs::Imu> consume_imu() override;
+  [[nodiscard]] std::optional<srf_engine::msgs::Imu> consume_imu() override;
   [[nodiscard]] ArmStatus arm_status() const override;
 
   [[nodiscard]] double left_position() const override;
@@ -100,7 +100,7 @@ class OpenCrSerial final : public OpenCrDevice {
   std::chrono::steady_clock::time_point status_time_{};
 
   std::mutex imu_mutex_;
-  std::optional<srf::msgs::Imu> pending_imu_;
+  std::optional<srf_engine::msgs::Imu> pending_imu_;
   GyroBias gyro_bias_;  // imu_mutex_
 
   mutable std::mutex arm_mutex_;

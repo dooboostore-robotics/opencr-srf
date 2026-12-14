@@ -18,9 +18,9 @@
 #include <mutex>
 #include <optional>
 
-#include "srf/msgs.hpp"
-#include "srf/node.hpp"
-#include "srf/viz/viz_model.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/node.hpp"
+#include "srf_viz/qt/viz_model.hpp"
 
 namespace opencr_srf::viz {
 
@@ -57,7 +57,7 @@ int battery_percent(double volts) {
 // Written by the subscription callback (engine thread), read by the Qt timer.
 struct OpenCrQtPlugin::State {
   std::mutex mutex;
-  std::optional<srf::msgs::DiagnosticStatus> status;
+  std::optional<srf_engine::msgs::DiagnosticStatus> status;
   Clock::time_point at{};
 };
 
@@ -66,11 +66,11 @@ OpenCrQtPlugin::OpenCrQtPlugin(std::string status_name)
       status_name_(std::move(status_name)),
       state_(std::make_shared<State>()) {}
 
-void OpenCrQtPlugin::initialize(srf::viz::VizHost& host) {
+void OpenCrQtPlugin::initialize(srf_viz::qt::VizHost& host) {
   host_ = &host;
-  host.model().node().subscribe<srf::msgs::DiagnosticArray>(
+  host.model().node().subscribe<srf_engine::msgs::DiagnosticArray>(
       "diagnostics",
-      [state = state_, name = status_name_](const srf::msgs::DiagnosticArray& array) {
+      [state = state_, name = status_name_](const srf_engine::msgs::DiagnosticArray& array) {
         for (const auto& status : array.status) {
           if (status.name != name) continue;
           std::lock_guard<std::mutex> lock(state->mutex);
@@ -78,7 +78,7 @@ void OpenCrQtPlugin::initialize(srf::viz::VizHost& host) {
           state->at = Clock::now();
         }
       },
-      srf::QOS_DEFAULT);
+      srf_engine::QOS_DEFAULT);
 
   dock_ = new QDockWidget("OpenCR", &host.window());
   dock_->setObjectName("opencrDock");
@@ -144,15 +144,15 @@ void OpenCrQtPlugin::shutdown() {
 
 void OpenCrQtPlugin::beep() {
   try {
-    host_->model().node().call_service<srf::msgs::BuzzerRequest, srf::msgs::BuzzerResponse>(
-        "buzzer", srf::msgs::BuzzerRequest{frequency_->value(), duration_->value()});
+    host_->model().node().call_service<srf_engine::msgs::BuzzerRequest, srf_engine::msgs::BuzzerResponse>(
+        "buzzer", srf_engine::msgs::BuzzerRequest{frequency_->value(), duration_->value()});
   } catch (const std::exception&) {
     // The robot has no buzzer service — nothing to do.
   }
 }
 
 void OpenCrQtPlugin::refresh() {
-  std::optional<srf::msgs::DiagnosticStatus> status;
+  std::optional<srf_engine::msgs::DiagnosticStatus> status;
   bool stale = true;
   {
     std::lock_guard<std::mutex> lock(state_->mutex);
@@ -184,7 +184,7 @@ void OpenCrQtPlugin::refresh() {
                        : QString("-"));
 }
 
-void register_qt_plugin(srf::viz::VizPluginRegistry& registry, std::string status_name) {
+void register_qt_plugin(srf_viz::qt::VizPluginRegistry& registry, std::string status_name) {
   registry.add("opencr", [status_name] { return std::make_unique<OpenCrQtPlugin>(status_name); });
 }
 
