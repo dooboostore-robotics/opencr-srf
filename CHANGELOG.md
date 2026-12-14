@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). No version has been released yet.
+
+## [Unreleased]
+
+### Added
+
+- `opencr_srf::OpenCrNode`: one node that starts the board link, registers the hardware interface with `context.controls()` and the IMU with `context.sensors()`, configured through srf parameters.
+- Device: `OpenCrSerial` (USB serial link with a reader thread and reconnect on unplug) behind the `OpenCrDevice` interface, so a simulator stand-in can be plugged in.
+- Pure line protocol helpers (`opencr_protocol.hpp`), gyro-bias tracking and a stale arm command filter.
+- `OpenCrControl`: ros2_control-style hardware interface for the TurtleBot3 wheels and the OpenMANIPULATOR-X arm and gripper; `OpenCrImu`: IMU sensor node.
+- OpenCR firmware (Arduino sketch) with build and upload scripts, and a udev rule.
+- Tests (`opencr_srf_tests`): line parse/format and a serial round trip over a pseudo-terminal.

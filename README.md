@@ -33,7 +33,7 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 ## Requirements
 
 - C++20, CMake ≥ 3.25, Linux or macOS (POSIX serial)
-- [srf](https://github.com/dooboostore-robotics/srf) (`srf::core`; serial helpers in `srf/hardware/serial.hpp`)
+- [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf::core`; serial helpers in `srf/hardware/serial.hpp`)
 - The firmware in [firmware/](firmware/) flashed on the board — the stock ROBOTIS firmware speaks a different protocol.
 
 ## Use it in your srf project
@@ -43,7 +43,7 @@ git submodule add https://github.com/dooboostore-robotics/opencr-srf.git opencr-
 ```
 
 ```cmake
-add_subdirectory(../srf/engine srf_build)
+add_subdirectory(../srf-engine srf_engine_build)
 add_subdirectory(../opencr-srf opencr_srf_build)
 target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 ```
@@ -91,7 +91,7 @@ Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a re
 ## Build and test on its own
 
 ```bash
-cmake -S . -B build -DSRF_DIR=/path/to/srf
+cmake -S . -B build          # finds srf-engine next to this repo, or -DSRF_ENGINE_DIR=/path/to/srf-engine
 cmake --build build -j
 ctest --test-dir build
 ```
