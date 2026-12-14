@@ -30,43 +30,108 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 |---|---|---|---|
 | `imu` | `Imu` | `imu_link` | as fast as the board sends it (~20 Hz) |
 
-## Quick start
+## Getting started
 
-One command line — srf-engine is fetched automatically on the first configure if it is not next to this repo:
+Copy the blocks in order. Each one was run as written on macOS and on clean Ubuntu 24.04 and 26.04 machines — no OpenCR board needed.
+
+### 1. Prerequisites
+
+CMake 3.25 or newer, a C++20 compiler, git and zlib (for srf-engine). The driver itself uses only POSIX serial calls; flashing the board firmware has its own tools ([firmware/README.md](firmware/README.md)).
+
+**macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh) for CMake:
+
+```bash
+xcode-select --install
+brew install cmake
+```
+
+**Ubuntu 24.04 / 26.04**:
+
+```bash
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+```
+
+Tested with Apple Clang 21 (Xcode 27) + CMake 3.28 on macOS, GCC 13 + CMake 3.28 (Ubuntu 24.04) and GCC 15 + CMake 4.2 (Ubuntu 26.04).
+
+### 2. Get the source
 
 ```bash
 git clone https://github.com/dooboostore-robotics/opencr-srf.git && cd opencr-srf
-cmake -S . -B build && cmake --build build -j && ctest --test-dir build
 ```
 
-## Requirements
+### 3. Configure
 
-- C++20, CMake ≥ 3.25, Linux or macOS (POSIX serial)
-- [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf::core`; serial helpers in `srf/hardware/serial.hpp`)
-- The firmware in [firmware/](firmware/) flashed on the board — the stock ROBOTIS firmware speaks a different protocol.
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+```
 
-## Use it in your srf project
+The driver needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine). If a checkout sits next to this repo (`../srf-engine`, or `-DSRF_ENGINE_DIR=/path`) it is used; otherwise the first configure downloads it from GitHub (`-DSRF_ENGINE_GIT_TAG=main`), so it needs network access. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
+
+### 4. Build
+
+```bash
+cmake --build build -j
+```
+
+### 5. Test
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+You should see `100% tests passed, 0 tests failed out of 1` (`opencr_srf_tests`: the firmware line protocol, gyro-bias tracking, the stale arm command filter and the serial link).
+
+### 6. Try it
+
+```bash
+SRF_TEST_FILTER=pty ./build/opencr_srf_tests
+```
+
+This drives the real serial code (`OpenCrSerial`) against a pseudo-terminal that plays the board: it connects, parses a status line (wheel positions, battery) and an IMU line, sends a wheel command, disconnects and reconnects. You should see `[ OK ] opencr_serial_pty_roundtrip` and `all tests passed (1 ran)`. On the real robot, flash the [firmware](firmware/README.md), set up the [udev rule](#stable-device-name-udev) and create the node with `OpenCrSerial` as shown in [Use it in your srf project](#use-it-in-your-srf-project).
+
+### 7. Use it in your project
 
 With CMake's FetchContent — nothing to clone by hand (srf-engine comes along unless your project already has `srf::core`):
 
 ```cmake
+cmake_minimum_required(VERSION 3.25)
+project(my_robot LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+
 include(FetchContent)
-FetchContent_Declare(opencr_srf GIT_REPOSITORY https://github.com/dooboostore-robotics/opencr-srf.git GIT_TAG main)
+FetchContent_Declare(opencr_srf GIT_REPOSITORY https://github.com/dooboostore-robotics/opencr-srf.git GIT_TAG main GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(opencr_srf)
+
+add_executable(my_robot main.cpp)
 target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 ```
 
-Or as a git submodule next to srf-engine (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does):
+Or as git submodules under `libs/` (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does), engine first:
 
 ```bash
-git submodule add https://github.com/dooboostore-robotics/opencr-srf.git opencr-srf
+git submodule add https://github.com/dooboostore-robotics/srf-engine.git libs/srf-engine
+git submodule add https://github.com/dooboostore-robotics/opencr-srf.git libs/opencr-srf
 ```
 
 ```cmake
-add_subdirectory(../srf-engine srf_engine_build)
-add_subdirectory(../opencr-srf opencr_srf_build)
+add_subdirectory(libs/srf-engine)
+add_subdirectory(libs/opencr-srf)
 target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 ```
+
+`GIT_TAG main` follows the latest commit; pin a commit hash for reproducible builds. The code to create the node is in the next section.
+
+### 8. Troubleshooting
+
+- **`CMake 3.25 or higher is required`** — your CMake is too old (Ubuntu 22.04 ships 3.22). Install a newer one from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
+- **The first configure hangs or fails at `srf_engine`** — it is cloning srf-engine from GitHub. Check the network/proxy, or clone it yourself next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`) and configure again.
+- **`Permission denied` opening `/dev/ttyACM0` on Linux** — add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again) or install the [udev rule](#stable-device-name-udev).
+- **Connected but nothing moves** — the board still runs the stock ROBOTIS firmware, which speaks a different protocol: flash the one in [firmware/](firmware/README.md). The node's `diagnostics` status (`srf topic echo diagnostics`) shows bad lines and the last error.
+- **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
+
+## Use it in your srf project
+
+Add the library to your build as in [Getting started › 7](#7-use-it-in-your-project), then create the node:
 
 ```cpp
 #include "opencr_srf/opencr_node.hpp"
@@ -132,14 +197,6 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`, which b
 ## Simulator
 
 Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
-
-## Build and test on its own
-
-```bash
-cmake -S . -B build          # srf-engine: next to this repo, -DSRF_ENGINE_DIR=/path, or fetched from GitHub (-DSRF_ENGINE_GIT_TAG=main)
-cmake --build build -j
-ctest --test-dir build
-```
 
 ## Layout
 
