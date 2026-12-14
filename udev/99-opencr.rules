@@ -1,0 +1,4 @@
+# ROBOTIS OpenCR 1.0 → stable name /dev/opencr (ttyACM numbers change with plug order).
+# ID_MM_DEVICE_IGNORE keeps ModemManager from grabbing the CDC port for a few seconds (same as the TurtleBot3 rule).
+# Install: sudo cp 99-opencr.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", SYMLINK+="opencr", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1"
