@@ -1,4 +1,7 @@
-// OpenCR: gyro bias (tracked only while stopped)
+// OpenCR line protocol: gyro-bias tracking, stale arm command filter, line parse/format
+#include <cmath>
+#include <string>
+
 #include "opencr_srf/opencr_protocol.hpp"
 #include "test_framework.hpp"
 
@@ -23,4 +26,36 @@ SRF_TEST(gyro_bias_tracks_only_when_still) {
   CHECK_NEAR(0.26, b.bias[2], 1e-3);
   b.update({0.0, 0.0, 1.0}, false);  // moving again: left as is
   CHECK_NEAR(0.26, b.bias[2], 1e-3);
+}
+
+SRF_TEST(opencr_protocol_parse_and_format) {
+  const auto parsed = opencr_srf::split_line("S,1.5,-2.0,3.0,4.0,100,0.1,0.2,30,31,12.3");
+  CHECK(parsed.has_value());
+  if (parsed) {
+    CHECK_EQ(std::string("S"), parsed->first);
+    CHECK_EQ(10u, parsed->second.size());
+  }
+  CHECK(!opencr_srf::split_line("S,1.0,oops").has_value());
+
+  const auto status = opencr_srf::parse_status({1.0, 2.0, 3.0, 4.0, 5.0});
+  CHECK(status.has_value());
+  if (status) {
+    CHECK_NEAR(1.0, status->left_position, 1e-12);
+    CHECK_NEAR(4.0, status->right_velocity, 1e-12);
+    CHECK(std::isnan(status->battery_voltage));
+  }
+  const auto imu = opencr_srf::parse_imu({0.1, 0.2, 0.3, 0.0, 0.0, 9.81, 1.0, 0.0, 0.0, 0.0});
+  CHECK(imu.has_value());
+  if (imu) {
+    CHECK_NEAR(0.1, imu->angular_velocity.x, 1e-12);
+    CHECK_NEAR(9.81, imu->linear_acceleration.z, 1e-12);
+    CHECK_NEAR(1.0, imu->orientation.w, 1e-12);
+  }
+  const auto errors = opencr_srf::parse_errors({0.0, 4.0});
+  CHECK(errors.has_value());
+  if (errors) {
+    CHECK_EQ(4, errors->second);
+    CHECK_EQ(std::string("overheating"), opencr_srf::error_text(errors->second));
+  }
+  CHECK_EQ(std::string("C,1.5000,-2.0000"), opencr_srf::format_command(1.5, -2.0));
 }
