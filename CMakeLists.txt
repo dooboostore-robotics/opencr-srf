@@ -3,7 +3,7 @@ project(opencr_srf VERSION 0.1.0 LANGUAGES CXX)
 
 # srf::core comes from the parent project, or from SRF_DIR when this repo is built on its own.
 if(NOT TARGET srf::core)
-  set(SRF_DIR "" CACHE PATH "Path to a checkout of https://github.com/dooboostore-develop/srf")
+  set(SRF_DIR "" CACHE PATH "Path to a checkout of https://github.com/dooboostore-robotics/srf")
   if(NOT SRF_DIR)
     message(FATAL_ERROR "opencr_srf needs srf: configure with -DSRF_DIR=/path/to/srf, or add srf/engine before this project")
   endif()
@@ -24,7 +24,8 @@ add_library(opencr_srf STATIC
   src/opencr_protocol.cpp
   src/opencr_serial.cpp
   src/opencr_control.cpp
-  src/opencr_imu.cpp)
+  src/opencr_imu.cpp
+  src/opencr_node.cpp)
 add_library(opencr_srf::opencr_srf ALIAS opencr_srf)
 target_include_directories(opencr_srf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(opencr_srf PUBLIC srf::core)

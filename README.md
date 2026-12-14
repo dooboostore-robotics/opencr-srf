@@ -1,11 +1,12 @@
 # opencr-srf
 
-ROBOTIS **OpenCR 1.0** board driver for [srf](https://github.com/dooboostore-develop/srf), the ROS 2–style C++ robotics framework, together with the board firmware it talks to.
+ROBOTIS **OpenCR 1.0** board driver for [srf](https://github.com/dooboostore-robotics/srf), the ROS 2–style C++ robotics framework, together with the board firmware it talks to.
 
 Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAMIXEL wheels, a 4-joint arm with a gripper, the on-board IMU and buzzer.
 
 | Layer | Class | What it does |
 |---|---|---|
+| **Node** | `opencr_srf::OpenCrNode` | **The one thing to create.** Starts the board link, registers the hardware interface with `context.controls()` and the IMU with `context.sensors()`; unregisters on destruction. Configured through srf parameters. |
 | Device | `opencr_srf::OpenCrSerial` | USB serial link to the firmware: wheel speeds by inverse kinematics, arm targets, torque, reboot, buzzer; a reader thread parses state, IMU and errors; reconnects on unplug. |
 | Device interface | `opencr_srf::OpenCrDevice` | What the nodes talk to. Implement it to plug in a simulator stand-in. |
 | Line protocol | `opencr_protocol.hpp` | Pure parse/format helpers for the firmware's text lines, gyro-bias tracking, stale arm command filter. Unit-tested. |
@@ -32,13 +33,13 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 ## Requirements
 
 - C++20, CMake ≥ 3.25, Linux or macOS (POSIX serial)
-- [srf](https://github.com/dooboostore-develop/srf) (`srf::core`; serial helpers in `srf/hardware/serial.hpp`)
+- [srf](https://github.com/dooboostore-robotics/srf) (`srf::core`; serial helpers in `srf/hardware/serial.hpp`)
 - The firmware in [firmware/](firmware/) flashed on the board — the stock ROBOTIS firmware speaks a different protocol.
 
 ## Use it in your srf project
 
 ```bash
-git submodule add https://github.com/dooboostore-develop/opencr-srf.git opencr-srf
+git submodule add https://github.com/dooboostore-robotics/opencr-srf.git opencr-srf
 ```
 
 ```cmake
@@ -48,20 +49,22 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 ```
 
 ```cpp
-#include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_imu.hpp"
+#include "opencr_srf/opencr_node.hpp"
 #include "opencr_srf/opencr_serial.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
-opencr_srf::OpenCrSerial opencr(kWheelRadius, kWheelSeparation, "/dev/opencr");
-opencr.start();
-
-opencr_srf::OpenCrControl control(opencr, kWheelRadius, kWheelSeparation);
-controls.add(control, "opencr_control", 0.02, 0.02);      // srf::control::ControlManager: read / write period [s]
-
-opencr_srf::OpenCrImu imu(context, opencr, "imu", "imu_link");
-sensors.add(imu, "opencr_imu", 0.02);                     // srf::sensor::SensorManager
+opencr_srf::OpenCrNode opencr(context,
+    std::make_unique<opencr_srf::OpenCrSerial>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
+// controllers (srf::control::ControllerManager) claim opencr.control()'s interfaces; then run the loops once:
+context.sensors().start();
+context.controls().start();
 ```
+
+| Node parameter | Default |
+|---|---|
+| `wheel_radius` / `wheel_separation` | `0.033` / `0.287` m |
+| `control_read_period` / `control_write_period` | `0.02` / `0.02` s |
+| `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s |
 
 `OpenCrSerial(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
 
@@ -83,7 +86,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 
 ## Simulator
 
-Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand it to the same `OpenCrControl` and `OpenCrImu`. Controllers, odometry and everything above see the same interfaces as on the real robot.
+Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
 
 ## Build and test on its own
 
@@ -96,9 +99,9 @@ ctest --test-dir build
 ## Layout
 
 ```
-include/opencr_srf/  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
-src/                 opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
-tests/               test_opencr.cpp
+include/opencr_srf/  opencr_node.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
+src/                 opencr_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
+tests/               test_opencr.cpp  test_opencr_serial.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules
 ```
