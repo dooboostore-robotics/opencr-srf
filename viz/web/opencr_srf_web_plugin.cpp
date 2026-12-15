@@ -1,5 +1,8 @@
 #include "opencr_srf_web_plugin.hpp"
 
+#include "srf_engine/net/net_protocol.hpp"
+#include "srf_engine/qos.hpp"
+
 #include <cctype>
 #include <cstdio>
 #include <memory>
@@ -25,7 +28,10 @@ std::string module_path(const std::string& status_name) {
 OpenCrWebPlugin::OpenCrWebPlugin(const std::string& status_name)
     : VizWebPlugin({"opencr", "OpenCR", module_path(status_name)}) {}
 
-void OpenCrWebPlugin::configure(srf_viz::web::VizWebHost& host) { host.add_www(OPENCR_SRF_VIZ_WEB_WWW); }
+void OpenCrWebPlugin::configure(srf_viz::web::VizWebHost& host) {
+  host.add_www(OPENCR_SRF_VIZ_WEB_WWW);
+  host.add_topic({"imu", srf_engine::net::Kind::Imu, srf_engine::QOS_SENSOR_DATA});  // the board's IMU (was in srf-viz's default list)
+}
 
 void register_web_plugin(srf_viz::web::VizWebPluginRegistry& registry, std::string status_name) {
   registry.add("opencr", [status_name] { return std::make_unique<OpenCrWebPlugin>(status_name); });

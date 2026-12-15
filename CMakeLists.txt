@@ -28,7 +28,7 @@ add_library(opencr_srf STATIC
   src/opencr_serial.cpp
   src/opencr_control.cpp
   src/opencr_imu.cpp
-  src/nodes/opencr.cpp)
+  src/nodes/opencr_node.cpp)
 add_library(opencr_srf::opencr_srf ALIAS opencr_srf)
 target_include_directories(opencr_srf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(opencr_srf PUBLIC srf_engine::srf_engine)

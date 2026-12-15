@@ -137,13 +137,13 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 [시작하기 › 7](#7-내-프로젝트에서-사용하기) 처럼 라이브러리를 빌드에 추가한 뒤 node 를 만듭니다:
 
 ```cpp
-#include "opencr_srf/nodes/opencr.hpp"
+#include "opencr_srf/nodes/opencr_node.hpp"
 #include "opencr_srf/opencr_serial.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
 opencr_srf::OpenCrNode opencr(context,
     std::make_unique<opencr_srf::OpenCrSerial>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
-// controller 들(srf_engine::control::ControllerManager)이 opencr.control() 의 interface 를 claim 한 뒤, 루프를 한 번 시작:
+// controller 들(srf_engine::control::ControllerManagerNode)이 opencr.control() 의 interface 를 claim 한 뒤, 루프를 한 번 시작:
 context.sensors().start();
 context.controls().start();
 ```
