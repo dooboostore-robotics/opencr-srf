@@ -1,4 +1,4 @@
-#include "opencr_srf/opencr_node.hpp"
+#include "opencr_srf/nodes/opencr.hpp"
 
 #include <utility>
 

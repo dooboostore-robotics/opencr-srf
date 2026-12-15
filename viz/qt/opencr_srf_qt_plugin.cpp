@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 
+#include "opencr_srf/buzzer.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/qt/viz_model.hpp"
@@ -143,9 +144,10 @@ void OpenCrQtPlugin::shutdown() {
 }
 
 void OpenCrQtPlugin::beep() {
+  opencr_srf::register_buzzer_codecs();  // the call goes to the robot over the peer network
   try {
-    host_->model().node().call_service<srf_engine::msgs::BuzzerRequest, srf_engine::msgs::BuzzerResponse>(
-        "buzzer", srf_engine::msgs::BuzzerRequest{frequency_->value(), duration_->value()});
+    host_->model().node().call_service<opencr_srf::BuzzerRequest, opencr_srf::BuzzerResponse>(
+        "buzzer", opencr_srf::BuzzerRequest{frequency_->value(), duration_->value()});
   } catch (const std::exception&) {
     // The robot has no buzzer service — nothing to do.
   }

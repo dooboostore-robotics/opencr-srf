@@ -13,7 +13,7 @@
 #include <thread>
 #include <utility>
 
-#include "srf_engine/hardware/serial.hpp"
+#include "srf_engine/util/serial.hpp"
 
 namespace opencr_srf {
 
@@ -246,7 +246,7 @@ bool OpenCrSerial::write_command(const std::string& line) {
   if (fd_ < 0) {
     return false;
   }
-  if (!srf_engine::hardware::write_line(fd_, line)) {
+  if (!srf_engine::serial::write_line(fd_, line)) {
     std::lock_guard<std::mutex> error_lock(error_mutex_);
     last_error_ = "OpenCR write failed";
     error_count_.fetch_add(1);
@@ -258,7 +258,7 @@ bool OpenCrSerial::write_command(const std::string& line) {
 void OpenCrSerial::close_fd() {
   std::lock_guard<std::mutex> lock(fd_mutex_);
   if (fd_ >= 0) {
-    srf_engine::hardware::close_serial(fd_);
+    srf_engine::serial::close_serial(fd_);
     fd_ = -1;
   }
   connected_.store(false);
@@ -277,7 +277,7 @@ void OpenCrSerial::reader_loop() {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         continue;
       }
-      const int opened = srf_engine::hardware::open_serial(port_, baud_);
+      const int opened = srf_engine::serial::open_serial(port_, baud_);
       if (opened < 0) {
         for (int i = 0; i < 10 && !stop_.load(); ++i) {
           std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -287,11 +287,11 @@ void OpenCrSerial::reader_loop() {
       {
         std::lock_guard<std::mutex> lock(fd_mutex_);
         if (stop_.load()) {
-          srf_engine::hardware::close_serial(opened);
+          srf_engine::serial::close_serial(opened);
           return;
         }
         if (!auto_connect_.load()) {
-          srf_engine::hardware::close_serial(opened);
+          srf_engine::serial::close_serial(opened);
           continue;
         }
         fd_ = opened;

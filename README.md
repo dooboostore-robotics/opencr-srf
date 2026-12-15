@@ -135,7 +135,7 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 Add the library to your build as in [Getting started › 7](#7-use-it-in-your-project), then create the node:
 
 ```cpp
-#include "opencr_srf/opencr_node.hpp"
+#include "opencr_srf/nodes/opencr.hpp"
 #include "opencr_srf/opencr_serial.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
