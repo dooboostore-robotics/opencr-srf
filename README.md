@@ -1,3 +1,5 @@
+English · [한국어](README_KO.md)
+
 # opencr-srf
 
 ROBOTIS **OpenCR 1.0** board driver for [srf](https://github.com/dooboostore-robotics/srf), the ROS 2–style C++ robotics framework, together with the board firmware it talks to.
