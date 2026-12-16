@@ -17,7 +17,8 @@ class OpenCrImu;
 // context.controls() and the IMU with context.sensors().
 // Hand it the real OpenCrSerial (owned) or any OpenCrDevice, e.g. a simulator stand-in (borrowed).
 //
-// Parameters (defaults):
+// Parameters (defaults; wheel_radius, wheel_separation, imu_topic and imu_frame are read-only, the rest can be changed at run time through the node's
+// parameter services — a period change re-registers the control / IMU without reopening the device):
 //   wheel_radius 0.033 m, wheel_separation 0.287 m (TurtleBot3 Waffle Pi),
 //   control_read_period 0.02 s, control_write_period 0.02 s,
 //   imu_topic "imu", imu_frame "imu_link", imu_period 0.02 s
@@ -42,6 +43,8 @@ class OpenCrNode final : public srf_engine::Node {
   OpenCrDevice& device_;
   std::unique_ptr<OpenCrControl> control_;
   std::unique_ptr<OpenCrImu> imu_;
+  srf_engine::Parameter<double> read_period_;
+  srf_engine::Parameter<double> write_period_;
   srf_engine::Parameter<double> data_timeout_;
   srf_engine::Parameter<std::string> diagnostics_name_;
   srf_engine::Parameter<std::string> hardware_id_;

@@ -28,21 +28,43 @@ OpenCrNode::OpenCrNode(srf_engine::Context& context, std::unique_ptr<OpenCrDevic
 OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::string name,
                        std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)), device_(device) {
-  const double wheel_radius = declare_parameter<double>("wheel_radius", 0.033, positive);
-  const double wheel_separation = declare_parameter<double>("wheel_separation", 0.287, positive);
-  const double read_period = declare_parameter<double>("control_read_period", 0.02, positive);
-  const double write_period = declare_parameter<double>("control_write_period", 0.02, positive);
-  const std::string imu_topic = declare_parameter<std::string>("imu_topic", "imu");
-  const std::string imu_frame = declare_parameter<std::string>("imu_frame", "imu_link");
-  const double imu_period = declare_parameter<double>("imu_period", 0.02, positive);
-  const double diagnostics_period = declare_parameter<double>("diagnostics_period", 1.0, positive);
+  // 주기는 바꾸면 control/imu 를 그 주기로 다시 등록한다 — 둘 다 start/stop 이 없어 시리얼 장치는 다시 열지 않는다.
+  // 바퀴 반지름 · 간격은 읽기 전용: 시리얼 장치 (OpenCrSerial) 가 켤 때 받은 자기 값으로 바퀴 명령을 내서, 노드 값만 바꾸면
+  // 실제 바퀴 속도와 오도메트리가 조용히 어긋난다 — 보정은 다시 켜서. IMU 토픽 · 프레임도 켤 때 박혀 읽기 전용
+  const double wheel_radius = declare_parameter<double>("wheel_radius", 0.033, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}, positive);
+  const double wheel_separation = declare_parameter<double>("wheel_separation", 0.287, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}, positive);
+  const auto reregister_control = [this](const double&) {
+    if (!control_) return;
+    const std::string control_name = this->name() + "/control";
+    this->context().controls().remove(control_name);
+    if (!this->context().controls().add(*control_, control_name, read_period_.value(), write_period_.value())) {
+      logger().warn("OpenCrNode: could not re-register control '%s'", control_name.c_str());
+    }
+  };
+  read_period_ = declare_parameter<double>("control_read_period", 0.02, positive, reregister_control);
+  write_period_ = declare_parameter<double>("control_write_period", 0.02, positive, reregister_control);
+  const srf_engine::msgs::rcl_interfaces::ParameterDescriptor read_only{.read_only = true};
+  const std::string imu_topic = declare_parameter<std::string>("imu_topic", "imu", read_only);
+  const std::string imu_frame = declare_parameter<std::string>("imu_frame", "imu_link", read_only);
+  const double imu_period = declare_parameter<double>("imu_period", 0.02, positive, [this](const double& value) {
+    if (!imu_) return;
+    const std::string imu_name = this->name() + "/imu";
+    this->context().sensors().remove(imu_name);
+    if (!this->context().sensors().add(*imu_, imu_name, value)) {
+      logger().warn("OpenCrNode: could not re-register sensor '%s'", imu_name.c_str());
+    }
+  });
+  const double diagnostics_period = declare_parameter<double>("diagnostics_period", 1.0, positive, [this](const double& value) {
+    diagnostics_timer_.cancel();
+    diagnostics_timer_ = create_timer(value, [this] { publish_diagnostics(); });
+  });
   data_timeout_ = declare_parameter<double>("data_timeout", 2.0, positive);
   diagnostics_name_ = declare_parameter<std::string>("diagnostics_name", "OpenCR");
   hardware_id_ = declare_parameter<std::string>("hardware_id", "");
   device_.start();
   control_ = std::make_unique<OpenCrControl>(device_, wheel_radius, wheel_separation);
   imu_ = std::make_unique<OpenCrImu>(context, device_, imu_topic, imu_frame);
-  if (!context.controls().add(*control_, this->name() + "/control", read_period, write_period)) {
+  if (!context.controls().add(*control_, this->name() + "/control", read_period_.value(), write_period_.value())) {
     logger().warn("OpenCrNode: could not register control '%s/control'", this->name().c_str());
   }
   if (!context.sensors().add(*imu_, this->name() + "/imu", imu_period)) {

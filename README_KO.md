@@ -150,9 +150,9 @@ context.controls().start();
 
 | Node parameter | 기본값 |
 |---|---|
-| `wheel_radius` / `wheel_separation` | `0.033` / `0.287` m |
+| `wheel_radius` / `wheel_separation` | `0.033` / `0.287` m (읽기 전용: 시리얼 장치 값과 같아야 해서 켤 때 정함) |
 | `control_read_period` / `control_write_period` | `0.02` / `0.02` s |
-| `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s |
+| `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s (topic 과 frame 은 읽기 전용) |
 | `diagnostics_period` / `data_timeout` | `1.0` / `2.0` s |
 | `diagnostics_name` / `hardware_id` | `OpenCR` / `""` (= 포트) |
 

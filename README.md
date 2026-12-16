@@ -150,9 +150,9 @@ context.controls().start();
 
 | Node parameter | Default |
 |---|---|
-| `wheel_radius` / `wheel_separation` | `0.033` / `0.287` m |
+| `wheel_radius` / `wheel_separation` | `0.033` / `0.287` m (read-only: must match the serial device, set at start) |
 | `control_read_period` / `control_write_period` | `0.02` / `0.02` s |
-| `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s |
+| `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s (topic and frame read-only) |
 | `diagnostics_period` / `data_timeout` | `1.0` / `2.0` s |
 | `diagnostics_name` / `hardware_id` | `OpenCR` / `""` (= port) |
 
