@@ -204,9 +204,9 @@ target_link_libraries(my_viz_web PRIVATE opencr_srf::viz_web)   # 또는 opencr_
 ## 디렉터리 구조
 
 ```
-include/opencr_srf/  opencr_node.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
-src/                 opencr_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
-tests/               test_opencr.cpp  test_opencr_serial.cpp
+include/opencr_srf/  nodes/opencr_node.hpp  buzzer.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
+src/                 nodes/opencr_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
+tests/               test_opencr.cpp  test_opencr_serial.cpp  test_opencr_node.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules
 viz/                 viewer plugins: qt/ tui/ web/ (+ web/www/plugins/opencr.js) — see "Viewer plugins"
