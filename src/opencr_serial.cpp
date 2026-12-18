@@ -67,10 +67,11 @@ void OpenCrSerial::stop() {
   if (connected_.load()) {
     (void)write_command(format_command(0.0, 0.0));
   }
-  close_fd();
+  // 읽기 스레드를 먼저 끝낸다 (poll 100 ms 뒤 stop_ 을 본다): 읽는 중에 닫으면 그 fd 번호를 다른 스레드가 새로 열어, 남의 fd 를 읽는다
   if (reader_thread_.joinable() && reader_thread_.get_id() != std::this_thread::get_id()) {
     reader_thread_.join();
   }
+  close_fd();
 }
 
 void OpenCrSerial::connect() {

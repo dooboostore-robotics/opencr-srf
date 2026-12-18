@@ -74,6 +74,7 @@ OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::
 }
 
 OpenCrNode::~OpenCrNode() {
+  shutdown();  // 구독 · 타이머 콜백이 아래에서 지우는 멤버를 더 만지지 못하게 (Node::~Node 는 멤버가 사라진 뒤에야 끊는다)
   diagnostics_timer_.cancel();
   context().sensors().remove(name() + "/imu");
   context().controls().remove(name() + "/control");
