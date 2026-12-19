@@ -1,0 +1,95 @@
+#pragma once
+// A simulated OpenCR: the same OpenCrDevice interface as the real board, fed by srf-simulator.
+//   As a simulator plugin it finds the robot's DriveMount (wheels + IMU) and, if present, ArmMount (Dynamixel arm);
+//   a tool can attach() them directly. It adds what the real board does on top of the robot's true values:
+//   4096-tick encoder quantisation, gyro/accel noise with a random-walk bias (and the yaw error it integrates),
+//   board status (motor current, temperature, battery), XM430 motor current from joint effort, and the gripper as the
+//   real OpenCR reads it (current pinned at its limit while gripping, a closed gripper reads 0).
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <random>
+#include <string>
+
+#include "opencr_srf/opencr_device.hpp"
+#include "srf_simulator/mounts/arm_mount.hpp"
+#include "srf_simulator/mounts/drive_mount.hpp"
+#include "srf_simulator/sim_plugin.hpp"
+
+namespace opencr_srf::sim {
+
+struct SimulatedOpenCrOptions {
+  bool noisy = true;
+  std::uint32_t seed = 42;
+  std::function<void(int frequency_hz, int duration_ms)> buzzer;  // e.g. SimulatedBuzzer::play (empty: only printed)
+};
+
+class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simulator::SimPlugin {
+ public:
+  explicit SimulatedOpenCr(SimulatedOpenCrOptions options = {});
+  ~SimulatedOpenCr() override;
+
+  // srf_simulator::SimPlugin: needs the robot's DriveMount, uses its ArmMount when it has one
+  void initialize(srf_simulator::SimHost& host, srf_simulator::RobotSlot& robot) override;  // attaches to that robot's mount
+  void shutdown() override { detach(); }
+  void attach(srf_simulator::mounts::DriveMount& drive, srf_simulator::mounts::ArmMount* arm);
+  void detach();
+
+  // opencr_srf::OpenCrDevice
+  void start() override { connected_.store(true); }
+  void stop() override { connected_.store(false); }
+  void connect() override { connected_.store(true); }
+  void disconnect() override { connected_.store(false); }
+  [[nodiscard]] bool is_connected() const override { return connected_.load(); }
+  void write(const srf_engine::msgs::Twist& command) override;
+  void write_arm(const std::array<double, 5>& position) override;
+  void set_arm_torque(bool enabled) override;
+  void buzzer(int frequency_hz, int duration_ms) override;
+  void reboot_arm(const std::array<bool, 5>& joints) override;
+  void tick() override {}
+  [[nodiscard]] std::optional<srf_engine::msgs::Imu> consume_imu() override;
+  [[nodiscard]] opencr_srf::ArmStatus arm_status() const override;
+  [[nodiscard]] double left_position() const override;
+  [[nodiscard]] double right_position() const override;
+  [[nodiscard]] double left_velocity() const override;
+  [[nodiscard]] double right_velocity() const override;
+  [[nodiscard]] std::optional<opencr_srf::BoardStatus> status() const override;
+  [[nodiscard]] double status_age() const override { return 0.0; }
+  [[nodiscard]] std::uint64_t error_count() const override { return 0; }
+  [[nodiscard]] std::uint64_t bad_lines() const override { return 0; }
+  [[nodiscard]] std::string last_error() const override { return {}; }
+  [[nodiscard]] const std::string& port() const override { return port_; }
+  [[nodiscard]] std::string noise_summary() const;
+
+ private:
+  struct Noise {
+    double sigma = 0.0, bias = 0.0, scale = 0.0;
+    [[nodiscard]] double apply(double value, std::mt19937& rng) const {
+      std::normal_distribution<double> normal(0.0, 1.0);
+      return value * (1.0 + scale) + bias + normal(rng) * sigma;
+    }
+  };
+
+  SimulatedOpenCrOptions options_;
+  srf_simulator::mounts::DriveMount* drive_ = nullptr;
+  srf_simulator::mounts::ArmMount* arm_ = nullptr;
+  std::atomic<bool> connected_{true};
+  std::mt19937 rng_;
+  Noise gyro_{0.002, 0.0015, 0.0};
+  Noise accel_{0.03, 0.01, 0.0};
+  double gyro_bias_walk_ = 2e-5;
+  double bias_walk_ = 0.0;
+  double yaw_error_ = 0.0;
+  double integrated_time_ = 0.0;
+  double last_imu_stamp_ = -1.0;
+  std::string port_ = "sim";
+  std::chrono::steady_clock::time_point started_{std::chrono::steady_clock::now()};
+  mutable std::mutex imu_mutex_;
+  std::optional<srf_engine::msgs::Imu> imu_;
+};
+
+}  // namespace opencr_srf::sim
