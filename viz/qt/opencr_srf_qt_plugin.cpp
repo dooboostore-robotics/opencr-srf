@@ -173,7 +173,7 @@ void OpenCrQtPlugin::refresh() {
 
   const double volts = number(values, "battery");
   const int percent = battery_percent(volts);
-  battery_->setText(colored(percent < 25 ? "#ff6b6b" : percent < 50 ? "#ffb36b" : "#54d18c",
+  battery_->setText(colored(percent < 0 ? "#ffb36b" : percent < 25 ? "#ff6b6b" : percent < 50 ? "#ffb36b" : "#54d18c",
                             QString("<b>%1 V</b>%2").arg(fixed(volts, 2), percent < 0 ? QString() : QString(" (≈%1%)").arg(percent))));
   temperature_->setText(QString("<b>L %1℃ · R %2℃</b>").arg(fixed(number(values, "left_temperature"), 0), fixed(number(values, "right_temperature"), 0)));
   current_->setText(QString("<b>L %1 A · R %2 A</b>").arg(fixed(number(values, "left_current"), 2), fixed(number(values, "right_current"), 2)));
