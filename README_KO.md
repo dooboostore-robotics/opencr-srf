@@ -38,19 +38,19 @@ OpenMANIPULATOR-X 팔을 얹은 TurtleBot3 (Waffle Pi) 베이스를 대상으로
 
 ### 1. 준비물
 
-CMake 3.25 이상, C++20 컴파일러, git, zlib (srf-engine 용). 드라이버 자체는 POSIX 시리얼 호출만 씁니다. 보드 펌웨어를 굽는 데는 별도 도구가 필요합니다 ([firmware/README.md](firmware/README.md)).
+CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd (srf-engine 용). 드라이버 자체는 POSIX 시리얼 호출만 씁니다. 보드 펌웨어를 굽는 데는 별도 도구가 필요합니다 ([firmware/README.md](firmware/README.md)).
 
 **macOS** — Xcode Command Line Tools (컴파일러, git, zlib) 와 CMake 용 [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake
+brew install cmake zstd
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
 ```
 
 macOS 에서는 Apple Clang 21 (Xcode 27) + CMake 3.28, Ubuntu 24.04 에서는 GCC 13 + CMake 3.28, Ubuntu 26.04 에서는 GCC 15 + CMake 4.2 로 테스트했습니다.
@@ -155,6 +155,7 @@ context.controls().start();
 | `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s (topic 과 frame 은 읽기 전용) |
 | `diagnostics_period` / `data_timeout` | `1.0` / `2.0` s |
 | `diagnostics_name` / `hardware_id` | `OpenCR` / `""` (= 포트) |
+| `enable_imu` | `true` (IMU 를 낸다. 실행 중에 바꿀 수 있다) |
 
 node 는 보드 상태를 1초마다 `diagnostics` 로 publish 합니다: 연결 여부, 포트, 잘못된 라인 수, 오류 수, 마지막 오류, 상태 경과 시간, 배터리, 바퀴 온도와 전류, 가동 시간.
 

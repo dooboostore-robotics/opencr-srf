@@ -61,9 +61,10 @@ OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::
   data_timeout_ = declare_parameter<double>("data_timeout", 2.0, positive);
   diagnostics_name_ = declare_parameter<std::string>("diagnostics_name", "OpenCR");
   hardware_id_ = declare_parameter<std::string>("hardware_id", "");
+  switch_topic(imu_topic, {.parameter = "enable_imu", .warning = "EKF · SLAM 이 자세를 못 받는다"});
   device_.start();
   control_ = std::make_unique<OpenCrControl>(device_, wheel_radius, wheel_separation);
-  imu_ = std::make_unique<OpenCrImu>(context, device_, imu_topic, imu_frame);
+  imu_ = std::make_unique<OpenCrImu>(context, device_, resolve_name(imu_topic), imu_frame, this->name());  // 센서는 Context 로 바로 발행한다: 이름 바꾸기 (remappings) 를 여기서 푼다
   if (!context.controls().add(*control_, this->name() + "/control", read_period_.value(), write_period_.value())) {
     logger().warn("OpenCrNode: could not register control '%s/control'", this->name().c_str());
   }
@@ -82,6 +83,7 @@ OpenCrNode::~OpenCrNode() {
 }
 
 void OpenCrNode::publish_diagnostics() {
+  if (!publishes("diagnostics")) return;
   srf_engine::msgs::DiagnosticStatus status;
   status.name = diagnostics_name_.value();
   status.hardware_id = hardware_id_.value().empty() ? device_.port() : hardware_id_.value();

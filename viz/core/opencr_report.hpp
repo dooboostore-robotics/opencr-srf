@@ -1,5 +1,5 @@
 #pragma once
-// OpenCR 보드 진단 항목 → 화면 줄: 배터리 전압 (3S 기준 색) · 바퀴 온도 · 전류 · 마지막 오류 · 링크 · 가동 시간.
+// OpenCR 보드 진단 항목 → 화면 줄: 배터리 막대 (3S 전압 기준 %) · 바퀴 온도 · 전류 · 마지막 오류 · 링크 · 가동 시간.
 #include <utility>
 
 #include "srf_engine/msgs.hpp"

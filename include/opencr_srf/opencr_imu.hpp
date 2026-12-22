@@ -13,8 +13,9 @@ class OpenCrDevice;
 // OpenCrControl owns the physical device (OpenCrSerial) lifecycle; this only reads and publishes the latest IMU.
 class OpenCrImu final : public srf_engine::sensor::Sensor {
  public:
+  // node: the node that owns the topic's on/off switch (Node::switch_topic)
   OpenCrImu(srf_engine::Context& context, OpenCrDevice& opencr, std::string topic = "imu",
-            std::string frame_id = "imu_link");
+            std::string frame_id = "imu_link", std::string node = {});
 
   [[nodiscard]] bool is_connected() const override;
   bool read(double time, double period) override;
@@ -23,6 +24,7 @@ class OpenCrImu final : public srf_engine::sensor::Sensor {
   OpenCrDevice& opencr_;
   std::string topic_;
   std::string frame_id_;
+  std::string node_;
 };
 
 }  // namespace opencr_srf

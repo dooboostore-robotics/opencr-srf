@@ -40,7 +40,7 @@ SRF_TEST(opencr_screen_shows_device_values) {
     drive.draw();
   }
   CHECK(drive.shows("OpenCR  warming up"));
-  CHECK(drive.shows("배터리       11.42 V"));
+  CHECK(drive.shows("배터리       ██") && drive.shows("60%  11.42 V"));
   CHECK(drive.shows("바퀴 온도    L 31℃ · R 33℃"));
   CHECK(drive.shows("마지막 오류  -"));
   CHECK(drive.shows("SHOULD_NOT_SHOW") == false);

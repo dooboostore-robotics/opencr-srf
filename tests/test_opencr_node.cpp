@@ -19,6 +19,7 @@ class FakeOpenCr final : public opencr_srf::OpenCrDevice {
  public:
   std::atomic<int> starts{0}, stops{0}, ticks{0}, imu_reads{0};
   std::atomic<double> linear_x{0.0};
+  std::optional<srf_engine::msgs::Imu> imu;  // what every IMU read returns
   void start() override { ++starts; }
   void stop() override { ++stops; }
   void connect() override {}
@@ -32,7 +33,7 @@ class FakeOpenCr final : public opencr_srf::OpenCrDevice {
   void tick() override { ++ticks; }
   [[nodiscard]] std::optional<srf_engine::msgs::Imu> consume_imu() override {
     ++imu_reads;
-    return std::nullopt;
+    return imu;
   }
   [[nodiscard]] opencr_srf::ArmStatus arm_status() const override { return {}; }
   [[nodiscard]] double left_position() const override { return 0.0; }
@@ -108,6 +109,48 @@ SRF_TEST(opencr_node_calibration_and_periods_live_imu_topic_read_only) {
   CHECK_EQ(1, board.starts.load());  // the device was never reopened
   CHECK_EQ(0, board.stops.load());
   context.controls().stop();
+  context.sensors().stop();
+  context.shutdown();
+}
+
+SRF_TEST(opencr_node_imu_topic_can_be_remapped) {
+  auto time = std::make_shared<srf_engine::SimulatedTimeSource>();
+  srf_engine::Context::Options options;
+  options.time_source = time;
+  options.remappings = {{"imu", "imu_base"}};
+  srf_engine::Context context(options);
+  FakeOpenCr board;
+  board.imu.emplace();
+  std::atomic<int> received{0};
+  auto subscription = context.topics().subscribe<srf_engine::msgs::Imu>("imu_base", [&](const srf_engine::msgs::Imu&) { ++received; });
+  opencr_srf::OpenCrNode node(context, board);
+  CHECK(context.sensors().start());
+  for (int i = 0; i < 20; ++i) time->advance(0.01);
+  CHECK(received.load() >= 5);
+  context.sensors().stop();
+  context.shutdown();
+}
+
+// The IMU topic can be switched off and on while the board keeps running (the sensor publishes through Context)
+SRF_TEST(opencr_node_imu_can_be_switched_off) {
+  auto time = std::make_shared<srf_engine::SimulatedTimeSource>();
+  srf_engine::Context::Options options;
+  options.time_source = time;
+  srf_engine::Context context(options);
+  FakeOpenCr board;
+  board.imu.emplace();
+  std::atomic<int> received{0};
+  auto subscription = context.topics().subscribe<srf_engine::msgs::Imu>("imu", [&](const srf_engine::msgs::Imu&) { ++received; });
+  opencr_srf::OpenCrNode node(context, board);
+  CHECK(context.sensors().start());
+  const auto run = [&] { for (int i = 0; i < 20; ++i) time->advance(0.01); return received.exchange(0); };
+  CHECK(run() >= 5);
+  node.set_parameter("enable_imu", false);
+  const int reads = board.imu_reads.load();
+  CHECK_EQ(0, run());
+  CHECK(board.imu_reads.load() > reads);  // the board is still read
+  node.set_parameter("enable_imu", true);
+  CHECK(run() >= 5);
   context.sensors().stop();
   context.shutdown();
 }

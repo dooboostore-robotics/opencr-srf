@@ -7,8 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Every topic can be switched off and on while the node runs (`enable_imu`, `enable_diagnostics`, `enable_rosout`, …; see srf-engine).
+
 ### Changed
 
+- Name remapping (`Context::Options::remappings` of srf-engine) also covers the topics the sensor publishes (`imu`).
 - The node header ends in `_node` like its class: `opencr_srf/nodes/opencr.hpp` → `opencr_srf/nodes/opencr_node.hpp` (`OpenCrNode` unchanged).
 - The web plugin relays `imu` (was in the srf-viz default relay list).
 - Follows the renamed engine and viewer libraries: `srf_engine::` / `srf_engine::srf_engine`, viewer plugins on `srf_viz::qt`, `srf_viz::tui` and `srf_viz::web` (ROS-style: repo name = include folder = namespace = CMake target). Wire, topic, service and action names are unchanged.

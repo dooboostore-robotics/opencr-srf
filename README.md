@@ -38,19 +38,19 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git and zlib (for srf-engine). The driver itself uses only POSIX serial calls; flashing the board firmware has its own tools ([firmware/README.md](firmware/README.md)).
+CMake 3.25 or newer, a C++20 compiler, git, zlib and zstd (for srf-engine). The driver itself uses only POSIX serial calls; flashing the board firmware has its own tools ([firmware/README.md](firmware/README.md)).
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh) for CMake:
 
 ```bash
 xcode-select --install
-brew install cmake
+brew install cmake zstd
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
 ```
 
 Tested with Apple Clang 21 (Xcode 27) + CMake 3.28 on macOS, GCC 13 + CMake 3.28 (Ubuntu 24.04) and GCC 15 + CMake 4.2 (Ubuntu 26.04).
@@ -155,6 +155,7 @@ context.controls().start();
 | `imu_topic` / `imu_frame` / `imu_period` | `imu` / `imu_link` / `0.02` s (topic and frame read-only) |
 | `diagnostics_period` / `data_timeout` | `1.0` / `2.0` s |
 | `diagnostics_name` / `hardware_id` | `OpenCR` / `""` (= port) |
+| `enable_imu` | `true` (publish the IMU; changeable at run time) |
 
 The node publishes the board's health on `diagnostics` once a second: connected, port, bad lines, errors, last error, status age, battery, wheel temperatures and currents, uptime.
 
