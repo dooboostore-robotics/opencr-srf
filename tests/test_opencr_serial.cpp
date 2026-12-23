@@ -118,3 +118,59 @@ SRF_TEST(opencr_serial_pty_roundtrip) {
   opencr.stop();
   ::close(master);
 }
+
+// Torque is only known after it was sent on this connection: unknown before, after a reconnect and after a motor reboot
+SRF_TEST(opencr_serial_torque_state) {
+  int master = -1, slave = -1;
+  char name[256] = {};
+  if (::openpty(&master, &slave, name, nullptr, nullptr) != 0) return;
+  (void)::fcntl(master, F_SETFL, ::fcntl(master, F_GETFL, 0) | O_NONBLOCK);
+  ::close(slave);
+  opencr_srf::OpenCrSerial opencr(0.033, 0.287, name);
+  const auto wait = [](const auto& done) {
+    for (int i = 0; i < 300 && !done(); ++i) std::this_thread::sleep_for(10ms);
+    return done();
+  };
+
+  opencr.set_wheel_torque(false);  // not connected: the line is lost
+  CHECK(!opencr.wheel_torque().has_value());
+  opencr.start();
+  CHECK(wait([&] { return opencr.is_connected(); }));
+  CHECK(!opencr.wheel_torque().has_value());
+  CHECK(!opencr.arm_torque().has_value());
+
+  opencr.set_wheel_torque(false);
+  CHECK(opencr.wheel_torque() == std::optional<bool>(false));
+  opencr.set_arm_torque(false);  // no M line yet: the firmware ignores AT without an arm
+  CHECK(!opencr.arm_torque().has_value());
+  CHECK(write_all_fd(master, "M,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,30,30,30,30,30\n"));
+  CHECK(wait([&] { return opencr.arm_status().present; }));
+  opencr.set_arm_torque(false);
+  CHECK(opencr.arm_torque() == std::optional<bool>(false));
+  for (int i = 0; i < 5; ++i) {  // velocity commands keep coming while the torque is off: no T,1 among them
+    opencr.write({});
+    opencr.tick();
+    std::this_thread::sleep_for(25ms);
+  }
+  const std::string lines = read_available(master, 100);
+  CHECK(lines.find("T,0\n") != std::string::npos);
+  CHECK(lines.find("AT,0\n") != std::string::npos);
+  CHECK(lines.find("C,") != std::string::npos);
+  CHECK(lines.find("T,1") == std::string::npos);
+  CHECK(opencr.wheel_torque() == std::optional<bool>(false));
+
+  opencr.set_arm_torque_joints({-1, 1, -1, -1, -1});
+  CHECK(opencr.arm_torque() == std::optional<bool>(true));
+  opencr.set_arm_torque_joints({-1, 0, -1, -1, -1});
+  CHECK(opencr.arm_torque() == std::optional<bool>(false));
+  opencr.reboot_arm({false, false, true, false, false});  // comes back switched on
+  CHECK(opencr.arm_torque() == std::optional<bool>(true));
+
+  opencr.disconnect();
+  opencr.connect();
+  CHECK(wait([&] { return opencr.is_connected(); }));
+  CHECK(!opencr.wheel_torque().has_value());
+  CHECK(!opencr.arm_torque().has_value());
+  opencr.stop();
+  ::close(master);
+}

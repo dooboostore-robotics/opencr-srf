@@ -5,7 +5,7 @@
 #include "opencr_srf/opencr_control.hpp"
 #include "opencr_srf/opencr_device.hpp"
 #include "opencr_srf/opencr_imu.hpp"
-#include "srf_engine/control/control_manager.hpp"
+#include "srf_control/control_manager.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/util/strings.hpp"
 #include "srf_engine/sensor/sensor_manager.hpp"
@@ -19,15 +19,15 @@ void add_value(srf_engine::msgs::DiagnosticStatus& status, std::string key, std:
 }
 }  // namespace
 
-OpenCrNode::OpenCrNode(srf_engine::Context& context, std::unique_ptr<OpenCrDevice> device, std::string name,
+OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrDevice> device, std::string name,
                        std::map<std::string, srf_engine::ParamValue> parameters)
-    : OpenCrNode(context, *device, std::move(name), std::move(parameters)) {
+    : OpenCrNode(context, controls, *device, std::move(name), std::move(parameters)) {
   owned_ = std::move(device);
 }
 
-OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::string name,
+OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrDevice& device, std::string name,
                        std::map<std::string, srf_engine::ParamValue> parameters)
-    : Node(context, std::move(name), std::move(parameters)), device_(device) {
+    : Node(context, std::move(name), std::move(parameters)), controls_(controls), device_(device) {
   // 주기는 바꾸면 control/imu 를 그 주기로 다시 등록한다 — 둘 다 start/stop 이 없어 시리얼 장치는 다시 열지 않는다.
   // 바퀴 반지름 · 간격은 읽기 전용: 시리얼 장치 (OpenCrSerial) 가 켤 때 받은 자기 값으로 바퀴 명령을 내서, 노드 값만 바꾸면
   // 실제 바퀴 속도와 오도메트리가 조용히 어긋난다 — 보정은 다시 켜서. IMU 토픽 · 프레임도 켤 때 박혀 읽기 전용
@@ -36,8 +36,8 @@ OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::
   const auto reregister_control = [this](const double&) {
     if (!control_) return;
     const std::string control_name = this->name() + "/control";
-    this->context().controls().remove(control_name);
-    if (!this->context().controls().add(*control_, control_name, read_period_.value(), write_period_.value())) {
+    controls_.remove(control_name);
+    if (!controls_.add(*control_, control_name, read_period_.value(), write_period_.value())) {
       logger().warn("OpenCrNode: could not re-register control '%s'", control_name.c_str());
     }
   };
@@ -65,7 +65,7 @@ OpenCrNode::OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::
   device_.start();
   control_ = std::make_unique<OpenCrControl>(device_, wheel_radius, wheel_separation);
   imu_ = std::make_unique<OpenCrImu>(context, device_, resolve_name(imu_topic), imu_frame, this->name());  // 센서는 Context 로 바로 발행한다: 이름 바꾸기 (remappings) 를 여기서 푼다
-  if (!context.controls().add(*control_, this->name() + "/control", read_period_.value(), write_period_.value())) {
+  if (!controls_.add(*control_, this->name() + "/control", read_period_.value(), write_period_.value())) {
     logger().warn("OpenCrNode: could not register control '%s/control'", this->name().c_str());
   }
   if (!context.sensors().add(*imu_, this->name() + "/imu", imu_period)) {
@@ -78,7 +78,7 @@ OpenCrNode::~OpenCrNode() {
   shutdown();  // 구독 · 타이머 콜백이 아래에서 지우는 멤버를 더 만지지 못하게 (Node::~Node 는 멤버가 사라진 뒤에야 끊는다)
   diagnostics_timer_.cancel();
   context().sensors().remove(name() + "/imu");
-  context().controls().remove(name() + "/control");
+  controls_.remove(name() + "/control");
   device_.stop();
 }
 

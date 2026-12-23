@@ -9,10 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `OpenCrDevice::set_wheel_torque` (firmware `T,0` · `T,1`): switch the wheels off to push the robot by hand. `arm_torque()` · `wheel_torque()` tell the torque as last sent on this connection, or nothing when it is unknown. The simulated OpenCR now really switches the arm and wheel torque (it ignored `set_arm_torque`).
 - Every topic can be switched off and on while the node runs (`enable_imu`, `enable_diagnostics`, `enable_rosout`, …; see srf-engine).
 
 ### Changed
 
+- `OpenCrNode` takes the app's `srf_control::ControlManager` as its second argument (`OpenCrNode(context, controls, device, …)`; it used `context.controls()`), and `OpenCrControl` is a `srf_control::Control`: hardware control moved from srf-engine to [srf-control](https://github.com/dooboostore-robotics/srf-control), a new dependency. Parameters, topics and interfaces are unchanged.
 - Name remapping (`Context::Options::remappings` of srf-engine) also covers the topics the sensor publishes (`imu`).
 - The node header ends in `_node` like its class: `opencr_srf/nodes/opencr.hpp` → `opencr_srf/nodes/opencr_node.hpp` (`OpenCrNode` unchanged).
 - The web plugin relays `imu` (was in the srf-viz default relay list).

@@ -8,7 +8,7 @@
 #include "opencr_srf/nodes/opencr_node.hpp"
 #include "opencr_srf/opencr_control.hpp"
 #include "opencr_srf/opencr_device.hpp"
-#include "srf_engine/control/control_manager.hpp"
+#include "srf_control/control_manager.hpp"
 #include "srf_engine/sensor/sensor_manager.hpp"
 #include "srf_engine/time/time.hpp"
 #include "test_framework.hpp"
@@ -28,6 +28,9 @@ class FakeOpenCr final : public opencr_srf::OpenCrDevice {
   void write(const srf_engine::msgs::Twist& command) override { linear_x = command.linear.x; }
   void write_arm(const std::array<double, 5>&) override {}
   void set_arm_torque(bool) override {}
+  void set_wheel_torque(bool) override {}
+  [[nodiscard]] std::optional<bool> arm_torque() const override { return std::nullopt; }
+  [[nodiscard]] std::optional<bool> wheel_torque() const override { return std::nullopt; }
   void buzzer(int, int) override {}
   void reboot_arm(const std::array<bool, 5>&) override {}
   void tick() override { ++ticks; }
@@ -68,12 +71,13 @@ SRF_TEST(opencr_node_calibration_and_periods_live_imu_topic_read_only) {
   options.time_source = time;
   srf_engine::Context context(options);
   FakeOpenCr board;
-  opencr_srf::OpenCrNode node(context, board);
+  srf_control::ControlManager controls(context);
+  opencr_srf::OpenCrNode node(context, controls, board);
   srf_engine::Node client(context, "opencr_param_client");
   for (const auto& command : node.control().export_command_interfaces())
     if (command->name() == "wheel_left_joint/velocity" || command->name() == "wheel_right_joint/velocity") command->set(10.0);
   CHECK(context.sensors().start());
-  CHECK(context.controls().start());
+  CHECK(controls.start());
   const auto run_one_second = [&] {
     board.ticks = 0, board.imu_reads = 0;
     for (int i = 0; i < 200; ++i) time->advance(0.005);
@@ -108,7 +112,7 @@ SRF_TEST(opencr_node_calibration_and_periods_live_imu_topic_read_only) {
   CHECK(found);
   CHECK_EQ(1, board.starts.load());  // the device was never reopened
   CHECK_EQ(0, board.stops.load());
-  context.controls().stop();
+  controls.stop();
   context.sensors().stop();
   context.shutdown();
 }
@@ -123,7 +127,8 @@ SRF_TEST(opencr_node_imu_topic_can_be_remapped) {
   board.imu.emplace();
   std::atomic<int> received{0};
   auto subscription = context.topics().subscribe<srf_engine::msgs::Imu>("imu_base", [&](const srf_engine::msgs::Imu&) { ++received; });
-  opencr_srf::OpenCrNode node(context, board);
+  srf_control::ControlManager controls(context);
+  opencr_srf::OpenCrNode node(context, controls, board);
   CHECK(context.sensors().start());
   for (int i = 0; i < 20; ++i) time->advance(0.01);
   CHECK(received.load() >= 5);
@@ -141,7 +146,8 @@ SRF_TEST(opencr_node_imu_can_be_switched_off) {
   board.imu.emplace();
   std::atomic<int> received{0};
   auto subscription = context.topics().subscribe<srf_engine::msgs::Imu>("imu", [&](const srf_engine::msgs::Imu&) { ++received; });
-  opencr_srf::OpenCrNode node(context, board);
+  srf_control::ControlManager controls(context);
+  opencr_srf::OpenCrNode node(context, controls, board);
   CHECK(context.sensors().start());
   const auto run = [&] { for (int i = 0; i < 20; ++i) time->advance(0.01); return received.exchange(0); };
   CHECK(run() >= 5);

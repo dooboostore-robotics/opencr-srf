@@ -20,6 +20,18 @@ if(NOT TARGET srf_engine::srf_engine)
   endif()
 endif()
 
+# srf_control::srf_control (ros2_control-style hardware interface and its read/write loop): from the parent project, or a srf-control checkout next to this repo.
+if(NOT TARGET srf_control::srf_control)
+  set(SRF_CONTROL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-control" CACHE PATH "srf-control checkout (fetched from GitHub when missing)")
+  if(EXISTS "${SRF_CONTROL_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_CONTROL_DIR} srf_control_build)
+  else()
+    include(FetchContent)
+    FetchContent_Declare(srf_control GIT_REPOSITORY https://github.com/dooboostore-robotics/srf-control.git GIT_TAG main GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(srf_control)
+  endif()
+endif()
+
 option(OPENCR_SRF_BUILD_TESTS "Build opencr_srf tests" ${PROJECT_IS_TOP_LEVEL})
 
 # OpenCR device (serial line protocol), the ros2_control-style hardware interface (wheels + arm) and the IMU sensor node.
@@ -31,7 +43,7 @@ add_library(opencr_srf STATIC
   src/nodes/opencr_node.cpp)
 add_library(opencr_srf::opencr_srf ALIAS opencr_srf)
 target_include_directories(opencr_srf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(opencr_srf PUBLIC srf_engine::srf_engine)
+target_link_libraries(opencr_srf PUBLIC srf_engine::srf_engine srf_control::srf_control)
 
 if(OPENCR_SRF_BUILD_TESTS)
   get_target_property(SRF_ENGINE_SOURCE_DIR srf_engine SOURCE_DIR)  # the engine's test framework (srf-engine/tests)

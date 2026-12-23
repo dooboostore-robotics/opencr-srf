@@ -40,6 +40,11 @@ class OpenCrDevice : public srf_engine::hardware::Hardware {
   virtual void write_arm(const std::array<double, 5>& position) = 0;
   virtual void set_arm_torque(bool enabled) = 0;
   virtual void set_arm_torque_joints(const std::array<int, 5>& on) { (void)on; }  // per joint (joint1~4, gripper: 1 on, 0 off, -1 unchanged) — ignored by the sim
+  virtual void set_wheel_torque(bool enabled) = 0;  // both wheels. Off = they roll freely by hand; velocity commands do not switch it back on
+  // Torque as last sent on this connection — the firmware does not report it. nullopt = unknown: nothing sent yet, the send failed,
+  // the link was reopened (the board may have restarted, which switches everything on) or a motor was rebooted
+  [[nodiscard]] virtual std::optional<bool> arm_torque() const = 0;    // true = at least one joint on, false = all five off
+  [[nodiscard]] virtual std::optional<bool> wheel_torque() const = 0;
   virtual void buzzer(int frequency_hz, int duration_ms) = 0;
   virtual void reboot_arm(const std::array<bool, 5>& joints) = 0;
   virtual void tick() = 0;

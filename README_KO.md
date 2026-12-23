@@ -8,11 +8,11 @@ OpenMANIPULATOR-X 팔을 얹은 TurtleBot3 (Waffle Pi) 베이스를 대상으로
 
 | 계층 | 클래스 | 하는 일 |
 |---|---|---|
-| **Node** | `opencr_srf::OpenCrNode` | **직접 만드는 건 이것 하나뿐입니다.** 보드 연결을 시작하고, hardware interface 를 `context.controls()` 에, IMU 를 `context.sensors()` 에 등록하며, 소멸될 때 등록을 해제합니다. srf parameter 로 설정합니다. |
+| **Node** | `opencr_srf::OpenCrNode` | **직접 만드는 건 이것 하나뿐입니다.** 보드 연결을 시작하고, hardware interface 를 앱의 `srf_control::ControlManager` ([srf-control](https://github.com/dooboostore-robotics/srf-control)) 에, IMU 를 `context.sensors()` 에 등록하며, 소멸될 때 등록을 해제합니다. srf parameter 로 설정합니다. |
 | Device | `opencr_srf::OpenCrSerial` | 펌웨어와의 USB 시리얼 연결: 역기구학으로 계산한 바퀴 속도, 팔 목표값, 토크, 재부팅, 부저. 읽기 스레드가 상태·IMU·오류를 파싱하고, 케이블이 빠지면 다시 연결합니다. |
 | Device interface | `opencr_srf::OpenCrDevice` | node 들이 대화하는 상대입니다. 이걸 구현하면 시뮬레이터 대역을 끼울 수 있습니다. |
 | 라인 프로토콜 | `opencr_protocol.hpp` | 펌웨어 텍스트 라인을 파싱·포맷하는 순수 함수, 자이로 바이어스 추적, 오래된 팔 명령 필터. 단위 테스트가 있습니다. |
-| Control node | `opencr_srf::OpenCrControl` | 아래의 joint state·command interface 를 내보내는 `srf_engine::control::Control` (ros2_control 스타일 hardware interface). |
+| Control node | `opencr_srf::OpenCrControl` | 아래의 joint state·command interface 를 내보내는 `srf_control::Control` (ros2_control 스타일 hardware interface). |
 | Sensor node | `opencr_srf::OpenCrImu` | `srf_engine::msgs::Imu` 를 publish 하는 `srf_engine::sensor::Sensor`. |
 | 펌웨어 | `firmware/` | OpenCR 보드용 Arduino 스케치와 빌드/업로드 스크립트 — [firmware/README.md](firmware/README.md) 참고. |
 
@@ -27,6 +27,17 @@ OpenMANIPULATOR-X 팔을 얹은 TurtleBot3 (Waffle Pi) 베이스를 대상으로
 | `gripper_right_joint` | `position` (왼쪽 손가락을 그대로 따라감) | — |
 
 팔 명령은 NaN 으로 시작하므로, controller 가 실제 목표값을 쓰기 전까지 팔은 현재 자세를 유지합니다.
+
+**토크** 는 interface 가 아니라 장치에서 켜고 끕니다: `set_arm_torque(bool)`, `set_arm_torque_joints(...)`, `set_wheel_torque(bool)`. 끄면 관절을 손으로 움직일 수 있습니다 (팔은 떨어지니 잡고 있어야 합니다). `arm_torque()` 와 `wheel_torque()` 는 이 연결에서 마지막으로 보낸 값을 돌려주고, 모르면 `nullopt` 입니다. 펌웨어가 토크를 알려 주지 않으므로 잰 값이 아닙니다.
+
+| 일어난 일 | 바퀴 | 팔 |
+|---|---|---|
+| 토크가 꺼진 동안 명령이 계속 온다 | 꺼진 채 (`C` 는 속도 목표만 쓴다) | 꺼진 채 (`A` 는 꺼진 관절을 건너뛴다) |
+| 보드가 켜지거나 다시 시작한다 | **켜진다** | **켜진다**, 그때 자세를 유지한다 |
+| 재시작 없이 USB 만 다시 이어진다 | 그대로 | 그대로 |
+| 모터 재부팅 | `R` 은 마지막 `T` 상태를 지킨다 | `AR` 은 재부팅한 관절을 **켠다** |
+
+그래서 다시 이어진 뒤에는 토크를 다시 보내기 전까지 상태를 모릅니다.
 
 | Topic (기본값) | 타입 | Frame | 주기 |
 |---|---|---|---|
@@ -67,7 +78,7 @@ git clone https://github.com/dooboostore-robotics/opencr-srf.git && cd opencr-sr
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
-이 드라이버는 [srf-engine](https://github.com/dooboostore-robotics/srf-engine) 이 필요합니다. 이 저장소 옆에 체크아웃이 있으면 (`../srf-engine`, 또는 `-DSRF_ENGINE_DIR=/path`) 그걸 쓰고, 없으면 첫 configure 때 GitHub 에서 받아오므로 (`-DSRF_ENGINE_GIT_TAG=main`) 네트워크 연결이 필요합니다. 빌드를 빠르게 하려면 `-G Ninja` 를 붙이세요 (`brew install ninja` / `sudo apt install ninja-build`).
+이 드라이버는 [srf-engine](https://github.com/dooboostore-robotics/srf-engine) 과 [srf-control](https://github.com/dooboostore-robotics/srf-control) 이 필요합니다. 이 저장소 옆에 체크아웃이 있으면 (`../srf-engine`, `../srf-control`, 또는 `-DSRF_ENGINE_DIR=/path` · `-DSRF_CONTROL_DIR=/path`) 그걸 쓰고, 없으면 첫 configure 때 GitHub 에서 받아오므로 (`-DSRF_ENGINE_GIT_TAG=main`) 네트워크 연결이 필요합니다. 빌드를 빠르게 하려면 `-G Ninja` 를 붙이세요 (`brew install ninja` / `sudo apt install ninja-build`).
 
 ### 4. 빌드
 
@@ -93,7 +104,7 @@ SRF_TEST_FILTER=pty ./build/opencr_srf_tests
 
 ### 7. 내 프로젝트에서 사용하기
 
-CMake FetchContent 를 쓰면 손으로 clone 할 것이 없습니다 (프로젝트에 이미 `srf_engine::srf_engine` 이 없으면 srf-engine 도 함께 받아옵니다):
+CMake FetchContent 를 쓰면 손으로 clone 할 것이 없습니다 (프로젝트에 이미 `srf_engine::srf_engine` · `srf_control::srf_control` 이 없으면 srf-engine · srf-control 도 함께 받아옵니다):
 
 ```cmake
 cmake_minimum_required(VERSION 3.25)
@@ -112,11 +123,13 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 
 ```bash
 git submodule add https://github.com/dooboostore-robotics/srf-engine.git libs/srf-engine
+git submodule add https://github.com/dooboostore-robotics/srf-control.git libs/srf-control
 git submodule add https://github.com/dooboostore-robotics/opencr-srf.git libs/opencr-srf
 ```
 
 ```cmake
 add_subdirectory(libs/srf-engine)
+add_subdirectory(libs/srf-control)
 add_subdirectory(libs/opencr-srf)
 target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 ```
@@ -139,13 +152,17 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 ```cpp
 #include "opencr_srf/nodes/opencr_node.hpp"
 #include "opencr_srf/opencr_serial.hpp"
+#include "srf_control/control_manager.hpp"
+#include "srf_engine/sensor/sensor_manager.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
-opencr_srf::OpenCrNode opencr(context,
+srf_control::ControlManager controls(context);   // 읽기 · 쓰기 루프: node 보다 먼저 만든다
+opencr_srf::OpenCrNode opencr(context, controls,
     std::make_unique<opencr_srf::OpenCrSerial>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
-// controller 들(srf_engine::control::ControllerManagerNode)이 opencr.control() 의 interface 를 claim 한 뒤, 루프를 한 번 시작:
+// controller 들(srf_control::ControllerManagerNode)이 opencr.control() 의 interface 를 claim 한 뒤, 루프를 한 번 시작:
 context.sensors().start();
-context.controls().start();
+controls.start();
+// 끝낼 때: controls.stop() 을 먼저, 그다음 context.sensors().stop()
 ```
 
 | Node parameter | 기본값 |
@@ -200,7 +217,7 @@ target_link_libraries(my_viz_web PRIVATE opencr_srf::viz_web)   # 또는 opencr_
 
 ## 시뮬레이터
 
-물리 엔진 위에 `opencr_srf::OpenCrDevice` 를 구현하고, 그 참조를 같은 `OpenCrNode` 에 넘기세요 (`OpenCrNode node(context, my_sim_board);` — 빌려 쓰는 것이지 소유하지 않음). controller, odometry 와 그 위의 모든 것이 실제 로봇과 똑같은 interface 를 보게 됩니다.
+물리 엔진 위에 `opencr_srf::OpenCrDevice` 를 구현하고, 그 참조를 같은 `OpenCrNode` 에 넘기세요 (`OpenCrNode node(context, controls, my_sim_board);` — 빌려 쓰는 것이지 소유하지 않음). controller, odometry 와 그 위의 모든 것이 실제 로봇과 똑같은 interface 를 보게 됩니다.
 
 ## 디렉터리 구조
 

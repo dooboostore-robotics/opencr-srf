@@ -7,6 +7,10 @@
 #include "srf_engine/node.hpp"
 #include "srf_engine/time/timer.hpp"
 
+namespace srf_control {
+class ControlManager;
+}
+
 namespace opencr_srf {
 
 class OpenCrDevice;
@@ -14,7 +18,7 @@ class OpenCrControl;
 class OpenCrImu;
 
 // The one thing to create: starts the board link, registers the wheel + arm hardware interface with
-// context.controls() and the IMU with context.sensors().
+// `controls` (srf-control; create it before the node, it must outlive it) and the IMU with context.sensors().
 // Hand it the real OpenCrSerial (owned) or any OpenCrDevice, e.g. a simulator stand-in (borrowed).
 //
 // Parameters (defaults; wheel_radius, wheel_separation, imu_topic and imu_frame are read-only, the rest can be changed at run time through the node's
@@ -27,9 +31,9 @@ class OpenCrImu;
 // (connected, port, bad lines, errors, last error, status age, battery, wheel temperatures/currents, uptime).
 class OpenCrNode final : public srf_engine::Node {
  public:
-  OpenCrNode(srf_engine::Context& context, std::unique_ptr<OpenCrDevice> device, std::string name = "opencr",
+  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrDevice> device, std::string name = "opencr",
              std::map<std::string, srf_engine::ParamValue> parameters = {});
-  OpenCrNode(srf_engine::Context& context, OpenCrDevice& device, std::string name = "opencr",
+  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrDevice& device, std::string name = "opencr",
              std::map<std::string, srf_engine::ParamValue> parameters = {});
   ~OpenCrNode() override;
 
@@ -39,6 +43,7 @@ class OpenCrNode final : public srf_engine::Node {
  private:
   void publish_diagnostics();
 
+  srf_control::ControlManager& controls_;
   std::unique_ptr<OpenCrDevice> owned_;
   OpenCrDevice& device_;
   std::unique_ptr<OpenCrControl> control_;

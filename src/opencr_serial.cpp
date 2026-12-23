@@ -162,7 +162,8 @@ void OpenCrSerial::set_arm_torque(bool enabled) {
     last_arm_target_.fill(std::numeric_limits<double>::quiet_NaN());
     for (std::size_t i = 0; i < 5; ++i) stale_arm_.mark(i);
   }
-  (void)write_command(enabled ? "AT,1" : "AT,0");
+  const int on = enabled ? 1 : 0;
+  send_arm_torque(enabled ? "AT,1" : "AT,0", {on, on, on, on, on});
 }
 
 void OpenCrSerial::set_arm_torque_joints(const std::array<int, 5>& on) {
@@ -176,7 +177,33 @@ void OpenCrSerial::set_arm_torque_joints(const std::array<int, 5>& on) {
     }
     has_arm_target_ = std::any_of(last_arm_target_.begin(), last_arm_target_.end(), [](double v) { return std::isfinite(v); });
   }
-  (void)write_command(line);
+  send_arm_torque(line, on);
+}
+
+void OpenCrSerial::send_arm_torque(const std::string& line, const std::array<int, 5>& on) {
+  const bool present = arm_status().present;  // the firmware ignores AT until it has found the arm (no M lines before that)
+  std::lock_guard<std::mutex> lock(torque_mutex_);
+  const bool sent = write_command(line) && present;
+  for (std::size_t i = 0; i < on.size(); ++i) {
+    if (on[i] >= 0) arm_torque_[i] = sent ? on[i] : -1;
+  }
+}
+
+void OpenCrSerial::set_wheel_torque(bool enabled) {
+  std::lock_guard<std::mutex> lock(torque_mutex_);
+  wheel_torque_ = write_command(enabled ? "T,1" : "T,0") ? (enabled ? 1 : 0) : -1;
+}
+
+std::optional<bool> OpenCrSerial::arm_torque() const {
+  std::lock_guard<std::mutex> lock(torque_mutex_);
+  if (std::any_of(arm_torque_.begin(), arm_torque_.end(), [](int on) { return on > 0; })) return true;
+  if (std::any_of(arm_torque_.begin(), arm_torque_.end(), [](int on) { return on < 0; })) return std::nullopt;
+  return false;
+}
+
+std::optional<bool> OpenCrSerial::wheel_torque() const {
+  std::lock_guard<std::mutex> lock(torque_mutex_);
+  return wheel_torque_ < 0 ? std::nullopt : std::optional<bool>(wheel_torque_ > 0);
 }
 
 void OpenCrSerial::reboot_arm(const std::array<bool, 5>& joints) {
@@ -186,10 +213,12 @@ void OpenCrSerial::reboot_arm(const std::array<bool, 5>& joints) {
     has_arm_target_ = false;
   }
   std::string line = "AR";
-  for (bool selected : joints) {
-    line += selected ? ",1" : ",0";
+  std::array<int, 5> on{};
+  for (std::size_t i = 0; i < joints.size(); ++i) {
+    line += joints[i] ? ",1" : ",0";
+    on[i] = joints[i] ? 1 : -1;  // the firmware switches a rebooted joint's torque on
   }
-  (void)write_command(line);
+  send_arm_torque(line, on);
 }
 
 void OpenCrSerial::reboot_arm_all() {
@@ -284,6 +313,10 @@ void OpenCrSerial::reader_loop() {
           std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         continue;
+      }
+      {
+        std::lock_guard<std::mutex> lock(torque_mutex_);
+        arm_torque_.fill(-1), wheel_torque_ = -1;  // a restarted board has everything on, a replugged cable has not
       }
       {
         std::lock_guard<std::mutex> lock(fd_mutex_);

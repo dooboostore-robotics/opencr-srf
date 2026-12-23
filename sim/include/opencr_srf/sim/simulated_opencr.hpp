@@ -16,6 +16,7 @@
 #include <string>
 
 #include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_protocol.hpp"
 #include "srf_simulator/mounts/arm_mount.hpp"
 #include "srf_simulator/mounts/drive_mount.hpp"
 #include "srf_simulator/sim_plugin.hpp"
@@ -47,7 +48,10 @@ class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simula
   [[nodiscard]] bool is_connected() const override { return connected_.load(); }
   void write(const srf_engine::msgs::Twist& command) override;
   void write_arm(const std::array<double, 5>& position) override;
-  void set_arm_torque(bool enabled) override;
+  void set_arm_torque(bool enabled) override;  // off: the arm goes limp (robots with physics), like the real board
+  void set_wheel_torque(bool enabled) override;
+  [[nodiscard]] std::optional<bool> arm_torque() const override;
+  [[nodiscard]] std::optional<bool> wheel_torque() const override;
   void buzzer(int frequency_hz, int duration_ms) override;
   void reboot_arm(const std::array<bool, 5>& joints) override;
   void tick() override {}
@@ -88,6 +92,9 @@ class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simula
   double last_imu_stamp_ = -1.0;
   std::string port_ = "sim";
   std::chrono::steady_clock::time_point started_{std::chrono::steady_clock::now()};
+  std::atomic<bool> arm_torque_{true}, wheel_torque_{true};  // the firmware switches both on at boot
+  std::mutex arm_command_mutex_;
+  opencr_srf::StaleArmCommand stale_arm_;  // arm_command_mutex_ — as OpenCrSerial: the controller's old command must not pull a re-enabled arm back
   mutable std::mutex imu_mutex_;
   std::optional<srf_engine::msgs::Imu> imu_;
 };

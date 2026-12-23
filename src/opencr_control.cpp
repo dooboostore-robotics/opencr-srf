@@ -20,40 +20,40 @@ OpenCrControl::OpenCrControl(OpenCrDevice& opencr, double wheel_radius, double w
   for (const auto& name :
        {"wheel_left_joint", "wheel_right_joint", "joint1", "joint2", "joint3", "joint4",
         "gripper_left_joint", "gripper_right_joint"}) {
-    states_[name] = std::make_shared<srf_engine::control::StateInterface>(std::string(name) + "/position");
+    states_[name] = std::make_shared<srf_control::StateInterface>(std::string(name) + "/position");
   }
   states_["wheel_left_joint/velocity"] =
-      std::make_shared<srf_engine::control::StateInterface>("wheel_left_joint/velocity");
+      std::make_shared<srf_control::StateInterface>("wheel_left_joint/velocity");
   states_["wheel_right_joint/velocity"] =
-      std::make_shared<srf_engine::control::StateInterface>("wheel_right_joint/velocity");
+      std::make_shared<srf_control::StateInterface>("wheel_right_joint/velocity");
   // Arm joint velocity/current (current as effort in A, like the ROS 2 Dynamixel hardware) → joint_states velocity/effort
   for (const auto& name : arm_joints()) {
-    states_[name + "/velocity"] = std::make_shared<srf_engine::control::StateInterface>(name + "/velocity");
-    states_[name + "/effort"] = std::make_shared<srf_engine::control::StateInterface>(name + "/effort");
+    states_[name + "/velocity"] = std::make_shared<srf_control::StateInterface>(name + "/velocity");
+    states_[name + "/effort"] = std::make_shared<srf_control::StateInterface>(name + "/effort");
   }
   for (const auto& name : arm_joints()) {
     // Don't send 0 to the arm until the controller writes a real target.
     // Keeps the real arm from snapping to the zero pose right after boot; the sim keeps its initial pose.
-    commands_[name] = std::make_shared<srf_engine::control::CommandInterface>(
+    commands_[name] = std::make_shared<srf_control::CommandInterface>(
         name + "/position", std::numeric_limits<double>::quiet_NaN());
   }
   commands_["wheel_left_joint/velocity"] =
-      std::make_shared<srf_engine::control::CommandInterface>("wheel_left_joint/velocity");
+      std::make_shared<srf_control::CommandInterface>("wheel_left_joint/velocity");
   commands_["wheel_right_joint/velocity"] =
-      std::make_shared<srf_engine::control::CommandInterface>("wheel_right_joint/velocity");
+      std::make_shared<srf_control::CommandInterface>("wheel_right_joint/velocity");
 }
 
-bool OpenCrControl::on_init(const srf_engine::control::ControlInfo& info) {
-  if (!srf_engine::control::Control::on_init(info)) {
+bool OpenCrControl::on_init(const srf_control::ControlInfo& info) {
+  if (!srf_control::Control::on_init(info)) {
     return false;
   }
   last_write_time_ = -1e18;
   return true;
 }
 
-std::vector<std::shared_ptr<srf_engine::control::StateInterface>>
+std::vector<std::shared_ptr<srf_control::StateInterface>>
 OpenCrControl::export_state_interfaces() {
-  std::vector<std::shared_ptr<srf_engine::control::StateInterface>> result;
+  std::vector<std::shared_ptr<srf_control::StateInterface>> result;
   result.reserve(states_.size());
   for (const auto& [name, state] : states_) {
     (void)name;
@@ -62,9 +62,9 @@ OpenCrControl::export_state_interfaces() {
   return result;
 }
 
-std::vector<std::shared_ptr<srf_engine::control::CommandInterface>>
+std::vector<std::shared_ptr<srf_control::CommandInterface>>
 OpenCrControl::export_command_interfaces() {
-  std::vector<std::shared_ptr<srf_engine::control::CommandInterface>> result;
+  std::vector<std::shared_ptr<srf_control::CommandInterface>> result;
   result.reserve(commands_.size());
   for (const auto& [name, command] : commands_) {
     (void)name;

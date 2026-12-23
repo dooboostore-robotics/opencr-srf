@@ -42,6 +42,9 @@ class OpenCrSerial final : public OpenCrDevice {
   void write_arm(const std::array<double, 5>& position) override;  // NaN = hold that joint
   void set_arm_torque(bool enabled) override;
   void set_arm_torque_joints(const std::array<int, 5>& on) override;
+  void set_wheel_torque(bool enabled) override;  // T,1 / T,0
+  [[nodiscard]] std::optional<bool> arm_torque() const override;
+  [[nodiscard]] std::optional<bool> wheel_torque() const override;
   void buzzer(int frequency_hz, int duration_ms) override;  // B,<Hz>,<ms>
   // AR: reboot the selected DYNAMIXELs to clear Hardware Error. true = joint1..4/gripper.
   void reboot_arm(const std::array<bool, 5>& joints) override;
@@ -68,6 +71,7 @@ class OpenCrSerial final : public OpenCrDevice {
   void on_line(const std::string& line);
   void close_fd();
   bool write_command(const std::string& line);
+  void send_arm_torque(const std::string& line, const std::array<int, 5>& on);  // sends an AT / AR line and notes the torque it leaves
   void send_arm_line(const std::array<double, 5>& position);
   void arm_keepalive(std::chrono::steady_clock::time_point now);
 
@@ -112,6 +116,10 @@ class OpenCrSerial final : public OpenCrDevice {
   bool has_arm_target_ = false;
   StaleArmCommand stale_arm_;  // filters stale commands the controller rewrites after a torque change (arm_command_mutex_)
   std::chrono::steady_clock::time_point last_arm_write_{};
+
+  mutable std::mutex torque_mutex_;  // held while the line is sent, so a reconnect cannot slip in between
+  std::array<int, 5> arm_torque_{-1, -1, -1, -1, -1};  // 1 on, 0 off, -1 unknown
+  int wheel_torque_ = -1;
 
   std::mutex command_mutex_;
   double target_left_ = 0.0;
