@@ -39,6 +39,8 @@ OpenMANIPULATOR-X 팔을 얹은 TurtleBot3 (Waffle Pi) 베이스를 대상으로
 
 그래서 다시 이어진 뒤에는 토크를 다시 보내기 전까지 상태를 모릅니다.
 
+다른 노드에게는 `opencr_srf::TorqueNode(context, device)` (`opencr_srf/nodes/torque_node.hpp`) 가 이것을 열어 줍니다: 서비스 `arm/set_torque` · `wheel/set_torque` (`std_srvs/SetBool`) 와 20 Hz 로 내는 `arm/torque_state` · `wheel/torque_state` (`std_msgs/String`: `on` · `off` · `unknown`). 보드 상태가 `data_timeout` (0.15 s) 보다 늙으면 `unknown` 이 되므로 보드의 심장 박동을 겸합니다 — [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 leader_follower 가 듣습니다.
+
 | Topic (기본값) | 타입 | Frame | 주기 |
 |---|---|---|---|
 | `imu` | `Imu` | `imu_link` | 보드가 보내는 만큼 (~20 Hz) |

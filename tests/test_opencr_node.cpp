@@ -6,6 +6,7 @@
 #include <string>
 
 #include "opencr_srf/nodes/opencr_node.hpp"
+#include "opencr_srf/nodes/torque_node.hpp"
 #include "opencr_srf/opencr_control.hpp"
 #include "opencr_srf/opencr_device.hpp"
 #include "srf_control/control_manager.hpp"
@@ -27,10 +28,12 @@ class FakeOpenCr final : public opencr_srf::OpenCrDevice {
   [[nodiscard]] bool is_connected() const override { return true; }
   void write(const srf_engine::msgs::Twist& command) override { linear_x = command.linear.x; }
   void write_arm(const std::array<double, 5>&) override {}
-  void set_arm_torque(bool) override {}
-  void set_wheel_torque(bool) override {}
-  [[nodiscard]] std::optional<bool> arm_torque() const override { return std::nullopt; }
-  [[nodiscard]] std::optional<bool> wheel_torque() const override { return std::nullopt; }
+  std::optional<bool> arm, wheel;  // torque as last sent
+  double age = 0.0;                // s since the last board status
+  void set_arm_torque(bool on) override { arm = on; }
+  void set_wheel_torque(bool) override {}  // a board that does not obey
+  [[nodiscard]] std::optional<bool> arm_torque() const override { return arm; }
+  [[nodiscard]] std::optional<bool> wheel_torque() const override { return wheel; }
   void buzzer(int, int) override {}
   void reboot_arm(const std::array<bool, 5>&) override {}
   void tick() override { ++ticks; }
@@ -44,7 +47,7 @@ class FakeOpenCr final : public opencr_srf::OpenCrDevice {
   [[nodiscard]] double left_velocity() const override { return 0.0; }
   [[nodiscard]] double right_velocity() const override { return 0.0; }
   [[nodiscard]] std::optional<opencr_srf::BoardStatus> status() const override { return std::nullopt; }
-  [[nodiscard]] double status_age() const override { return 0.0; }
+  [[nodiscard]] double status_age() const override { return age; }
   [[nodiscard]] std::uint64_t error_count() const override { return 0; }
   [[nodiscard]] std::uint64_t bad_lines() const override { return 0; }
   [[nodiscard]] std::string last_error() const override { return {}; }
@@ -158,5 +161,35 @@ SRF_TEST(opencr_node_imu_can_be_switched_off) {
   node.set_parameter("enable_imu", true);
   CHECK(run() >= 5);
   context.sensors().stop();
+  context.shutdown();
+}
+
+SRF_TEST(torque_node_switches_and_reports_unknown_when_the_board_is_silent) {
+  auto time = std::make_shared<srf_engine::SimulatedTimeSource>();
+  srf_engine::Context::Options options;
+  options.time_source = time;
+  srf_engine::Context context(options);
+  FakeOpenCr board;
+  std::string arm, wheel;
+  auto arm_state = context.topics().subscribe<srf_engine::msgs::String>("arm/torque_state", [&](const srf_engine::msgs::String& m) { arm = m.data; });
+  auto wheel_state = context.topics().subscribe<srf_engine::msgs::String>("wheel/torque_state", [&](const srf_engine::msgs::String& m) { wheel = m.data; });
+  opencr_srf::TorqueNode node(context, board);
+  const auto run = [&] { for (int i = 0; i < 10; ++i) time->advance(0.01); };
+  const auto set = [&](const char* service, bool on) {
+    return context.services().call<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse>(service, {on}).success;
+  };
+  run();
+  CHECK_EQ(std::string("unknown"), arm);  // nothing sent yet
+  CHECK(set("arm/set_torque", false));
+  run();
+  CHECK_EQ(std::string("off"), arm);
+  CHECK(set("arm/set_torque", true));
+  run();
+  CHECK_EQ(std::string("on"), arm);
+  CHECK(!set("wheel/set_torque", false));  // the board did not take it
+  CHECK_EQ(std::string("unknown"), wheel);
+  board.age = 0.2;  // older than data_timeout: the last value no longer counts
+  run();
+  CHECK_EQ(std::string("unknown"), arm);
   context.shutdown();
 }

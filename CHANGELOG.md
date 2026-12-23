@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `TorqueNode` (`opencr_srf/nodes/torque_node.hpp`): services `arm/set_torque` · `wheel/set_torque` (`std_srvs/SetBool`) and the state topics `arm/torque_state` · `wheel/torque_state`. Moved here from srf-examples' physical-ai-ws; names and behaviour are unchanged.
 - `OpenCrDevice::set_wheel_torque` (firmware `T,0` · `T,1`): switch the wheels off to push the robot by hand. `arm_torque()` · `wheel_torque()` tell the torque as last sent on this connection, or nothing when it is unknown. The simulated OpenCR now really switches the arm and wheel torque (it ignored `set_arm_torque`).
 - Every topic can be switched off and on while the node runs (`enable_imu`, `enable_diagnostics`, `enable_rosout`, …; see srf-engine).
 

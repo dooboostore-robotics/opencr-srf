@@ -39,6 +39,8 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 
 After a reopened link the state is therefore unknown until torque is sent again.
 
+`opencr_srf::TorqueNode(context, device)` (`opencr_srf/nodes/torque_node.hpp`) offers this to other nodes: services `arm/set_torque` and `wheel/set_torque` (`std_srvs/SetBool`), and `arm/torque_state` · `wheel/torque_state` (`std_msgs/String`: `on`, `off`, `unknown`) at 20 Hz. The state turns `unknown` when the board status is older than `data_timeout` (0.15 s), so it doubles as the board's heartbeat — [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)'s leader_follower listens to it.
+
 | Topic (default) | Type | Frame | Rate |
 |---|---|---|---|
 | `imu` | `Imu` | `imu_link` | as fast as the board sends it (~20 Hz) |
