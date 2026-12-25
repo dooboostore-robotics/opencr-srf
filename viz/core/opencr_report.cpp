@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/models/diagnostics/device_status.hpp"
 #include "srf_viz/core/models/diagnostics/diagnostics_row.hpp"
 
@@ -31,17 +32,17 @@ srf_viz::core::Lines OpenCrReport::lines() const {
   const auto row = [&lines](std::string label, std::string value, Tone tone = Tone::Normal) {
     lines.push_back({.text = std::move(label), .tone = tone, .bold = tone != Tone::Dim, .value = std::move(value)});
   };
-  lines.push_back({.text = "배터리",
+  lines.push_back({.text = srf_viz::tr("battery"),
                    .tone = battery,
                    .bold = true,
                    .figure = srf_viz::core::Progress{charge},
                    .value = srf_viz::core::percent(charge),
                    .note = get("battery") + " V"});
-  row("바퀴 온도", "L " + get("left_temperature") + "℃ · R " + get("right_temperature") + "℃");
-  row("바퀴 전류", "L " + get("left_current") + " A · R " + get("right_current") + " A");
-  row("마지막 오류", last_error, last_error == "-" ? Tone::Good : Tone::Error);
-  row("링크", get("port") + " · 깨진 줄 " + get("bad_lines") + " · 오류 " + get("errors") + " · 나이 " + get("status_age") + " s", Tone::Dim);
-  row("가동", get("uptime_ms") + " ms", Tone::Dim);
+  row(srf_viz::tr("wheel temp"), "L " + get("left_temperature") + "℃ · R " + get("right_temperature") + "℃");
+  row(srf_viz::tr("wheel current"), "L " + get("left_current") + " A · R " + get("right_current") + " A");
+  row(srf_viz::tr("last error"), last_error, last_error == "-" ? Tone::Good : Tone::Error);
+  row(srf_viz::tr("link"), srf_viz::i18n::text("%s · bad lines %s · errors %s · age %s s", get("port").c_str(), get("bad_lines").c_str(), get("errors").c_str(), get("status_age").c_str()), Tone::Dim);
+  row(srf_viz::tr("uptime"), get("uptime_ms") + " ms", Tone::Dim);
   return lines;
 }
 

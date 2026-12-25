@@ -21,6 +21,7 @@
 #include "opencr_srf/buzzer.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 
 namespace opencr_srf::viz {
@@ -101,18 +102,18 @@ void OpenCrQtPlugin::initialize(srf_viz::qt::VizHost& host) {
     target->setWordWrap(true);
     grid->addWidget(target, row, 1);
   };
-  add_row("status", status_);
-  add_row("battery", battery_);
-  add_row("wheel temp", temperature_);
-  add_row("wheel current", current_);
-  add_row("last error", error_);
-  add_row("link", link_);
-  add_row("uptime", uptime_);
+  add_row(srf_viz::tr("status"), status_);
+  add_row(srf_viz::tr("battery"), battery_);
+  add_row(srf_viz::tr("wheel temp"), temperature_);
+  add_row(srf_viz::tr("wheel current"), current_);
+  add_row(srf_viz::tr("last error"), error_);
+  add_row(srf_viz::tr("link"), link_);
+  add_row(srf_viz::tr("uptime"), uptime_);
   grid->setColumnStretch(1, 1);
   layout->addLayout(grid);
 
   auto* buzzer = new QHBoxLayout();
-  buzzer->addWidget(new QLabel("beep", panel));
+  buzzer->addWidget(new QLabel(QObject::tr("beep"), panel));
   frequency_ = new QSpinBox(panel);
   frequency_->setRange(100, 8000);
   frequency_->setSingleStep(100);
@@ -123,7 +124,7 @@ void OpenCrQtPlugin::initialize(srf_viz::qt::VizHost& host) {
   duration_->setSingleStep(10);
   duration_->setValue(150);
   duration_->setSuffix(" ms");
-  auto* beep_button = new QPushButton("Beep", panel);
+  auto* beep_button = new QPushButton(QObject::tr("Beep"), panel);
   buzzer->addWidget(frequency_);
   buzzer->addWidget(duration_);
   buzzer->addWidget(beep_button);
@@ -163,7 +164,7 @@ void OpenCrQtPlugin::refresh() {
     stale = !status || Clock::now() - state_->at > kNoData;
   }
   if (stale) {
-    status_->setText(colored("#8e9bb0", QString("no data (%1)").arg(QString::fromStdString(status_name_).toHtmlEscaped())));
+    status_->setText(colored("#8e9bb0", QObject::tr("no data (%1)").arg(QString::fromStdString(status_name_).toHtmlEscaped())));
     for (QLabel* label : {battery_, temperature_, current_, error_, link_, uptime_}) label->setText("-");
     return;
   }
@@ -179,11 +180,11 @@ void OpenCrQtPlugin::refresh() {
   current_->setText(QString("<b>L %1 A · R %2 A</b>").arg(fixed(number(values, "left_current"), 2), fixed(number(values, "right_current"), 2)));
   const QString last_error = text(values, "last_error");
   error_->setText(last_error == "-" ? colored("#54d18c", "-") : colored("#ff6b6b", "<b>" + last_error.toHtmlEscaped() + "</b>"));
-  link_->setText(QString("%1 · bad lines %2 · errors %3 · age %4 s")
+  link_->setText(QObject::tr("%1 · bad lines %2 · errors %3 · age %4 s")
                      .arg(text(values, "port"), text(values, "bad_lines"), text(values, "errors"), fixed(number(values, "status_age"), 2)));
   const double seconds = number(values, "uptime_ms") / 1000.0;
   uptime_->setText(std::isfinite(seconds) && seconds >= 0
-                       ? QString("%1h %2m").arg(static_cast<int>(seconds) / 3600).arg((static_cast<int>(seconds) % 3600) / 60, 2, 10, QChar('0'))
+                       ? QObject::tr("%1 h %2 m").arg(static_cast<int>(seconds) / 3600).arg((static_cast<int>(seconds) % 3600) / 60, 2, 10, QChar('0'))
                        : QString("-"));
 }
 

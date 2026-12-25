@@ -1,0 +1,21 @@
+{
+  "%1 h %2 m": "%1시간 %2분",
+  "%1 · bad lines %2 · errors %3 · age %4 s": "%1 · 깨진 줄 %2 · 오류 %3 · 나이 %4 s",
+  "%s · bad lines %s · errors %s · age %s s": "%s · 깨진 줄 %s · 오류 %s · 나이 %s s",
+  "%sh %sm": "%s시간 %s분",
+  ": no data (not in diagnostics for 3 s)": ": 데이터 없음 (3초 동안 diagnostics에 없다)",
+  "Beep": "삐 소리",
+  "OpenCR (board · battery)": "OpenCR (보드 · 배터리)",
+  "battery": "배터리",
+  "beep": "삐 소리",
+  "beep Hz": "삐 소리 Hz",
+  "beep ms": "삐 소리 ms",
+  "last error": "마지막 오류",
+  "link": "링크",
+  "no data (%1)": "데이터 없음 (%1)",
+  "no data (%s)": "데이터 없음 (%s)",
+  "status": "상태",
+  "uptime": "켜진 시간",
+  "wheel current": "바퀴 전류",
+  "wheel temp": "바퀴 온도"
+}

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { button, buttonRow, row, setLevel } from './util.js';
 
 // OpenCR panel (opencr_srf): the board's diagnostics status from OpenCrNode — level, message, battery voltage,
@@ -8,13 +9,13 @@ const LEVELS = ['ok', 'warn', 'bad'];
 
 export function init(host) {
   const body = host.addPanel('OpenCR');
-  const status = row(body, 'status');
-  const battery = row(body, 'battery');
-  const temperature = row(body, 'wheel temp');
-  const current = row(body, 'wheel current');
-  const lastError = row(body, 'last error');
-  const link = row(body, 'link');
-  const uptime = row(body, 'uptime');
+  const status = row(body, tr('status'));
+  const battery = row(body, tr('battery'));
+  const temperature = row(body, tr('wheel temp'));
+  const current = row(body, tr('wheel current'));
+  const lastError = row(body, tr('last error'));
+  const link = row(body, tr('link'));
+  const uptime = row(body, tr('uptime'));
   for (const node of [battery, temperature, current, lastError]) node.style.fontWeight = '600';
 
   if (typeof host.beep === 'function') {
@@ -29,9 +30,9 @@ export function init(host) {
       buzzerRow.append(field);
       return field;
     };
-    const frequency = numberField('beep Hz', 2000, 100);
-    const duration = numberField('beep ms', 150, 10);
-    button(buzzerRow, 'Beep', () => host.beep(frequency.value, duration.value), 'primary');
+    const frequency = numberField(tr('beep Hz'), 2000, 100);
+    const duration = numberField(tr('beep ms'), 150, 10);
+    button(buzzerRow, tr('Beep'), () => host.beep(frequency.value, duration.value), 'primary');
   }
 
   // 3S Li-ion, roughly 9.6 V (0 %) … 12.6 V (100 %). Sags under load, so a hint only.
@@ -42,7 +43,7 @@ export function init(host) {
   let at = 0;
   const show = () => {
     if (!latest || performance.now() - at > 3000) {
-      setLevel(status, `no data (${NAME})`);
+      setLevel(status, tr('no data (%s)', NAME));
       for (const node of [battery, temperature, current, lastError, link, uptime]) setLevel(node, '-');
       return;
     }
@@ -57,9 +58,9 @@ export function init(host) {
     setLevel(temperature, `L ${fixed(num('left_temperature'), 0)}℃ · R ${fixed(num('right_temperature'), 0)}℃`);
     setLevel(current, `L ${fixed(num('left_current'), 2)} A · R ${fixed(num('right_current'), 2)} A`);
     setLevel(lastError, get('last_error'), get('last_error') === '-' ? 'ok' : 'bad');
-    setLevel(link, `${get('port')} · bad ${get('bad_lines')} · err ${get('errors')} · age ${fixed(num('status_age'), 2)} s`);
+    setLevel(link, tr('%s · bad lines %s · errors %s · age %s s', get('port'), get('bad_lines'), get('errors'), fixed(num('status_age'), 2)));
     const seconds = num('uptime_ms') / 1000;
-    setLevel(uptime, Number.isFinite(seconds) ? `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m` : '-');
+    setLevel(uptime, Number.isFinite(seconds) ? tr('%sh %sm', Math.floor(seconds / 3600), String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')) : '-');
   };
 
   host.onTopic('diagnostics', (message) => {

@@ -21,8 +21,8 @@ SRF_TEST(opencr_screen_shows_device_values) {
   srf_viz::tui::TuiDriver drive(app, 120, 30);
 
   drive.press("c");  // 탭 글자 = 바로 그 탭
-  CHECK(drive.shows("메인 › OpenCR (보드 · 배터리)"));
-  CHECK(drive.shows("OpenCR: 데이터 없음"));
+  CHECK(drive.shows("Main › OpenCR (board · battery)"));
+  CHECK(drive.shows("OpenCR: no data"));
 
   msgs::DiagnosticArray array;
   msgs::DiagnosticStatus other;  // 다른 장치 — 보이면 안 된다
@@ -40,8 +40,8 @@ SRF_TEST(opencr_screen_shows_device_values) {
     drive.draw();
   }
   CHECK(drive.shows("OpenCR  warming up"));
-  CHECK(drive.shows("배터리       ██") && drive.shows("60%  11.42 V"));
-  CHECK(drive.shows("바퀴 온도    L 31℃ · R 33℃"));
-  CHECK(drive.shows("마지막 오류  -"));
+  CHECK(drive.shows("battery        ██") && drive.shows("60%  11.42 V"));
+  CHECK(drive.shows("wheel temp     L 31℃ · R 33℃"));
+  CHECK(drive.shows("last error     -"));
   CHECK(drive.shows("SHOULD_NOT_SHOW") == false);
 }
