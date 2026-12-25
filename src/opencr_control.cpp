@@ -1,5 +1,6 @@
 #include "opencr_srf/opencr_control.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -76,6 +77,7 @@ OpenCrControl::export_command_interfaces() {
 bool OpenCrControl::read(double time, double period) {
   (void)time;
   (void)period;
+  const bool connected = opencr_.is_connected();  // before arm_status(): a link reopened in between must not vouch for the old pose
   states_["wheel_left_joint/velocity"]->set(opencr_.left_velocity());
   states_["wheel_right_joint/velocity"]->set(opencr_.right_velocity());
   states_["wheel_left_joint"]->set(opencr_.left_position());
@@ -102,7 +104,8 @@ bool OpenCrControl::read(double time, double period) {
       states_["gripper_right_joint"]->set(arm.position[4]);
     }
   }
-  return true;
+  // false: unplugged, or not every arm joint has reported its pose since (never, without an arm). Arm trajectories stop and wait; the wheels do not look at it
+  return connected && arm.present && std::all_of(arm.position.begin(), arm.position.begin() + 4, [](double p) { return std::isfinite(p); });
 }
 
 bool OpenCrControl::write(double time, double period) {

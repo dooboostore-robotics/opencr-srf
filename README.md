@@ -2,6 +2,35 @@ English · [한국어](README_KO.md)
 
 # opencr-srf
 
+**One cable for wheels, arm and gyro.** The driver for the ROBOTIS OpenCR 1.0 board, with the firmware that runs on it. For a TurtleBot3 Waffle Pi with an OpenMANIPULATOR-X arm. [See it on the site](https://dooboostore-robotics.github.io/package/opencr-srf).
+
+![Panel with battery voltage, wheel temperature and current, link state and a beep button](docs/images/front/hero.jpg)
+
+*The board in the web viewer: battery, wheels, link, and a button that beeps. Simulation.*
+
+| One node | The cable can come out | Same code in the simulator |
+|---|---|---|
+| Create `OpenCrNode`. Wheels, arm, gripper, IMU and buzzer are there. | It connects again by itself when the board is back. | A simulated board takes the place of the real one behind the same interface. |
+
+## Try it: without a board
+
+A test plays the board over a virtual serial port. It reads states, sends a wheel command, cuts the line and connects again:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 4
+SRF_TEST_FILTER=pty ./build/opencr_srf_tests
+```
+
+```text
+running 13 tests
+[ OK ] opencr_serial_pty_roundtrip
+all tests passed (1 ran)
+```
+
+[Getting started](#getting-started) lists what to install first. With a real board, continue at [Use it in your srf project](#use-it-in-your-srf-project).
+
+## What is inside
+
 ROBOTIS **OpenCR 1.0** board driver for [srf](https://github.com/dooboostore-robotics/srf), the ROS 2–style C++ robotics framework, together with the board firmware it talks to.
 
 Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAMIXEL wheels, a 4-joint arm with a gripper, the on-board IMU and buzzer.
@@ -15,6 +44,21 @@ Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAM
 | Control node | `opencr_srf::OpenCrControl` | An `srf_control::Control` (ros2_control-style hardware interface) exposing the joint state and command interfaces below. |
 | Sensor node | `opencr_srf::OpenCrImu` | An `srf_engine::sensor::Sensor` that publishes `srf_engine::msgs::Imu`. |
 | Firmware | `firmware/` | The Arduino sketch for the OpenCR board and its build/upload scripts — see [firmware/README.md](firmware/README.md). |
+
+## Flow
+
+```mermaid
+flowchart LR
+    CT["controllers<br/>(srf-control)"] <-->|"commands, joint states"| N["OpenCrNode"]
+    T["TorqueNode"] --> D
+    N <--> D["OpenCrSerial"]
+    D <-->|"USB, text lines"| B["OpenCR<br/>firmware/"]
+    B <--> M["wheels, arm<br/>IMU, buzzer"]
+    S["simulator"] -.-> N
+    N -->|"imu, diagnostics"| V["localization<br/>viewer"]
+```
+
+Parts, threads, the way of a command and what happens after an unplug: [architecture](docs/architecture.md). The fields of the serial lines and of the `buzzer` service: [messages](docs/messages.md).
 
 ## Interfaces and topics
 
@@ -37,13 +81,14 @@ Arm commands start as NaN, so the arm holds its pose until a controller writes a
 | The USB link is reopened without a restart | as it was | as it was |
 | Motor reboot | `R` keeps the last `T` state | `AR` switches the rebooted joints **on** |
 
-After a reopened link the state is therefore unknown until torque is sent again.
+After a reopened link the state is therefore unknown until torque is sent again. The arm holds the pose it has then: the old target is not sent again, each joint waits for a new command, and an arm trajectory that was running ends as canceled. An object in the gripper may be dropped (known limit). The wheels follow the next `cmd_vel`.
 
 `opencr_srf::TorqueNode(context, device)` (`opencr_srf/nodes/torque_node.hpp`) offers this to other nodes: services `arm/set_torque` and `wheel/set_torque` (`std_srvs/SetBool`), and `arm/torque_state` · `wheel/torque_state` (`std_msgs/String`: `on`, `off`, `unknown`) at 20 Hz. The state turns `unknown` when the board status is older than `data_timeout` (0.15 s), so it doubles as the board's heartbeat — [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)'s leader_follower listens to it.
 
 | Topic (default) | Type | Frame | Rate |
 |---|---|---|---|
 | `imu` | `Imu` | `imu_link` | as fast as the board sends it (~20 Hz) |
+| `diagnostics` | `DiagnosticArray` | — | 1 Hz: the board's health, see [below](#use-it-in-your-srf-project) |
 
 ## Getting started
 
@@ -51,19 +96,19 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git, zlib and zstd (for srf-engine). The driver itself uses only POSIX serial calls; flashing the board firmware has its own tools ([firmware/README.md](firmware/README.md)).
+CMake 3.25 or newer, a C++20 compiler, git, zlib, zstd and libsodium (for srf-engine). The driver itself uses only POSIX serial calls; flashing the board firmware has its own tools ([firmware/README.md](firmware/README.md)).
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh) for CMake:
 
 ```bash
 xcode-select --install
-brew install cmake zstd
+brew install cmake zstd libsodium
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
 ```
 
 Tested with Apple Clang 21 (Xcode 27) + CMake 3.28 on macOS, GCC 13 + CMake 3.28 (Ubuntu 24.04) and GCC 15 + CMake 4.2 (Ubuntu 26.04).
@@ -94,7 +139,7 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-You should see `100% tests passed, 0 tests failed out of 1` (`opencr_srf_tests`: the firmware line protocol, gyro-bias tracking, the stale arm command filter and the serial link).
+You should see `100% tests passed, 0 tests failed out of 1` (`opencr_srf_tests`: the firmware line protocol, gyro-bias tracking, the stale arm command filter, the serial link, `OpenCrNode` and `TorqueNode`).
 
 ### 6. Try it
 
@@ -176,7 +221,7 @@ controls.start();
 | `diagnostics_name` / `hardware_id` | `OpenCR` / `""` (= port) |
 | `enable_imu` | `true` (publish the IMU; changeable at run time) |
 
-The node publishes the board's health on `diagnostics` once a second: connected, port, bad lines, errors, last error, status age, battery, wheel temperatures and currents, uptime.
+The node publishes the board's health on `diagnostics` once a second: connected, port, bad lines, errors, last error, status age, battery, wheel temperatures and currents, uptime. The errors here are those of the wheels and of sending; arm motor errors are in `arm_status().error`. Without an arm `bad lines` grows by one every 5 s: the firmware then reports its search for the arm in a line the driver does not read.
 
 `OpenCrSerial(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
 
@@ -185,7 +230,7 @@ The node publishes the board's health on `diagnostics` once a second: connected,
 | `port` | — | Serial port, usually `/dev/opencr` (see udev below). |
 | `baud` | `115200` | |
 | `command_period` | `0.02` | How often `tick()` sends the wheel command [s]. |
-| `command_timeout` | `0.5` | No `write()` for this long → wheels stop (on top of the firmware's own 0.5 s watchdog). |
+| `command_timeout` | `0.5` | No `write()` for this long → wheels stop (on top of the firmware's own 0.5 s watchdog). Only for code that calls `write()` and `tick()` itself: under `OpenCrNode` the control loop writes in every cycle. |
 | `left_dir`, `right_dir` | `1.0` | Wheel direction signs; flip if a wheel is mounted the other way. |
 | `max_wheel` | `8.0` | Wheel speed clamp [rad/s]. |
 
@@ -198,15 +243,19 @@ sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 
 ## Viewer plugins
 
-Optional panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers — Qt, terminal and web — showing the board's `diagnostics` status (from `OpenCrNode`): level and message, **battery voltage (≈ % for a 3S pack), wheel temperatures and currents, last error**, link counters, uptime. "no data" when nothing arrived for 3 s. The Qt and web panels also have a **Beep** button that calls the robot's `buzzer` service (`srf_engine::msgs::BuzzerRequest`; in the web viewer through `host.beep` → the gateway's `buzzer` RPC) — it does nothing if the robot app offers no such service. They only read topics, never the device, so they work from a viewer on another machine.
+![OpenCR panel of the web viewer: battery voltage, wheel temperature and current, link state, uptime and the Beep button](docs/images/opencr-panel.png)
+
+*The web panel with the simulated board: battery, temperatures and currents are made-up values from the simulator.*
+
+Optional panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers — Qt, terminal and web — showing the board's `diagnostics` status (from `OpenCrNode`): level and message, **battery voltage (≈ % for a 3S pack), wheel temperatures and currents, last error**, link counters, uptime. "no data" when nothing arrived for 3 s. The Qt and web panels also have a **Beep** button that calls the robot's `buzzer` service (`opencr_srf::BuzzerRequest`, `opencr_srf/buzzer.hpp`; in the web viewer through `host.beep` → the gateway's `buzzer` RPC) — it does nothing if the robot app offers no such service. Apart from Beep they only read topics, and never touch the device, so they work from a viewer on another machine.
 
 | Viewer | Library (`viz/`) | Register in the viewer's main | Plugin id |
 |---|---|---|---|
 | Qt | `opencr_srf::viz_qt` (`viz/qt/opencr_srf_qt_plugin.hpp`) | `opencr_srf::viz::register_qt_plugin(registry);` | `opencr` (dock "OpenCR") |
-| Terminal | `opencr_srf::viz_tui` (`viz/tui/opencr_plugin.hpp`) | `registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });` | `opencr` (main menu → "OpenCR" screen) |
+| Terminal | `opencr_srf::viz_tui` (`viz/tui/opencr_plugin.hpp`) | `registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });` | `opencr` (main menu, key `c` → "OpenCR (보드 · 배터리)" screen) |
 | Web | `opencr_srf::viz_web` (`viz/web/opencr_srf_web_plugin.hpp`) | `opencr_srf::viz::register_web_plugin(registry);` | `opencr` (panel "OpenCR") |
 
-Each `register_*_plugin` takes an optional status name — the node's `diagnostics_name`, default `"OpenCR"`. The web plugin is a `srf_viz::web::VizWebPlugin`: its `configure()` adds this repo's `viz/web/www` (holding `plugins/opencr.js`) to the gateway's static folders, so the app needs no copy of the JS.
+Each `register_*_plugin` takes an optional status name — the node's `diagnostics_name`, default `"OpenCR"`. The web plugin is a `srf_viz::web::VizWebPlugin`: its `configure()` adds this repo's `viz/web/www` (holding `plugins/opencr.js`) to the gateway's static folders and relays `imu`, so the app needs no copy of the JS.
 
 Each library is built only where its srf-viz target exists (`srf_viz::qt`, `srf_viz::tui`, `srf_viz::web`). The viewer apps are built inside the srf-viz build, which does not add this driver, so an app viewer adds `viz/` itself — adding it more than once is safe:
 
@@ -221,15 +270,34 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`, which b
 
 Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, controls, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
 
+`sim/` has such a board for [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator): `opencr_srf::sim::SimulatedOpenCr` (`opencr_srf/sim/simulated_opencr.hpp`), a simulator plugin that uses the robot's `DriveMount` and, when there is one, its `ArmMount`. It adds the encoder steps, IMU noise and bias, and motor currents.
+
+```cmake
+add_subdirectory(<path>/opencr-srf/sim ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_sim)  # after srf-simulator
+target_link_libraries(my_simulator PRIVATE opencr_srf::sim)   # + opencr_srf::sim_audio (Qt 6 Multimedia) to hear the buzzer
+```
+
+| `SimulatedOpenCrOptions` | Default | Meaning |
+|---|---|---|
+| `noisy` | `true` | `false`: no noise |
+| `seed` | `42` | Seed of the noise |
+| `buzzer` | empty | Called when the buzzer sounds, e.g. `SimulatedBuzzer::play`; empty: only printed |
+
+## Measured
+
+Not measured yet on a robot: CPU load, the delay from a command to the wheels, IMU noise, odometry accuracy, the time to come back after an unplug.
+
 ## Layout
 
 ```
-include/opencr_srf/  nodes/opencr_node.hpp  buzzer.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
-src/                 nodes/opencr_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
+include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
+src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
 tests/               test_opencr.cpp  test_opencr_serial.cpp  test_opencr_node.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules
-viz/                 viewer plugins: qt/ tui/ web/ (+ web/www/plugins/opencr.js) — see "Viewer plugins"
+docs/                architecture.md  messages.md
+sim/                 simulated OpenCR and buzzer for srf-simulator — see "Simulator"
+viz/                 viewer plugins: core/ (shared) qt/ tui/ web/ tests/ (+ web/www/plugins/opencr.js) — see "Viewer plugins"
 ```
 
 ## License

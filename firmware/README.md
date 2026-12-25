@@ -1,3 +1,5 @@
+English · [한국어](README_KO.md)
+
 # OpenCR firmware (turtlebot_opencr)
 
 An Arduino sketch for the OpenCR 1.0 board. The goal is to **let the srf engine on the SBC (Raspberry Pi) drive the wheels, arm, IMU and buzzer directly with one-line text commands**.
@@ -16,9 +18,11 @@ It replaces the stock ROBOTIS firmware (a ROS 2-only protocol) because the srf e
 | IMU | built into OpenCR | measures gyro bias at boot → **keep still for ~2 s after power-on** |
 | Buzzer | built into OpenCR | one low rising sweep when boot finishes |
 
-The wheels keep working without the arm (unplugged · 12 V off), and the firmware searches for the arm every 5 s (while searching it reports which IDs respond with a `D,11:<model>,12:x,…` line).
+The wheels keep working without the arm (unplugged · 12 V off), and the firmware searches for the arm every 5 s (while searching it reports which IDs respond with a `D,11:<model>,12:x,…` line; the driver does not read it and counts it as a bad line).
 
 ## Protocol (USB CDC, `/dev/opencr`, 115200, lines end with `\n`, SI units)
+
+Which driver call sends a line, and where its values end up on the computer: [docs/messages.md](../docs/messages.md).
 
 ### SBC → OpenCR
 

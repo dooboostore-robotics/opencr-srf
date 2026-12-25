@@ -39,8 +39,9 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The tests are `opencr_srf_tests`: line protocol parse/format and an `OpenCrSerial` round trip over a
-pseudo-terminal. They need no board.
+The tests are `opencr_srf_tests`: line protocol parse/format, `OpenCrSerial` over a pseudo-terminal, `OpenCrNode` and
+`TorqueNode`. They need no board. With srf-viz's terminal library and `-DOPENCR_SRF_VIZ_BUILD_TESTS=ON`,
+`opencr_srf_viz_tests` checks the terminal screen.
 
 Tests use srf-engine's small test framework (`tests/test_framework.hpp` in srf-engine): write a test with
 `SRF_TEST(name) { ... }` and check with `CHECK(...)`, `CHECK_EQ(...)`, `CHECK_NEAR(...)` and friends. Tests are
@@ -89,6 +90,8 @@ Please do **not** report security vulnerabilities in public issues — see [SECU
 ## Documentation
 
 [`README.md`](README.md) — layers, interfaces, topics and parameters; [`firmware/README.md`](firmware/README.md) for the firmware.
+[`docs/architecture.md`](docs/architecture.md) — parts, threads, the way of a command, reconnecting, torque states.
+[`docs/messages.md`](docs/messages.md) — the serial lines and the `buzzer` service.
 
 ## License
 

@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The web plugin relays `imu` (was in the srf-viz default relay list).
 - Follows the renamed engine and viewer libraries: `srf_engine::` / `srf_engine::srf_engine`, viewer plugins on `srf_viz::qt`, `srf_viz::tui` and `srf_viz::web` (ROS-style: repo name = include folder = namespace = CMake target). Wire, topic, service and action names are unchanged.
 
+### Fixed
+
+- When the USB link is reopened, `OpenCrSerial` no longer sends the arm target from before the unplug: an arm that had sagged or was moved by hand jumped back to it. Each joint holds its pose until its command changes, as after a torque switch. `OpenCrControl::read()` returns `false` while the board is unplugged and until all four arm joints have reported their position, so an arm trajectory ends as canceled and the arm is not pulled to zero at start (see srf-control).
+
 ### Added
 
 - One-step build: when srf-engine is not next to the repo, CMake fetches it from GitHub (`SRF_ENGINE_GIT_TAG`, default `main`); README "Quick start" and FetchContent usage.

@@ -94,45 +94,44 @@ void OpenCrSerial::disconnect() {
 
 void OpenCrSerial::write_arm(const std::array<double, 5>& command) {
   const auto now = std::chrono::steady_clock::now();
-  std::array<double, 5> position;
-  {
-    std::lock_guard<std::mutex> lock(arm_command_mutex_);
-    position = stale_arm_.filter(command);
-    if (std::none_of(position.begin(), position.end(), [](double v) { return std::isfinite(v); })) return;  // only stale commands — the firmware holds the current pose
-    bool same = has_arm_target_;
-    for (std::size_t i = 0; i < position.size() && same; ++i) {
-      if (!std::isfinite(position[i])) {
-        continue;  // NaN = hold, not compared
-      }
-      same = std::isfinite(last_arm_target_[i]) &&
-             std::abs(position[i] - last_arm_target_[i]) <= (i == 4 ? 0.0005 : 0.001);
+  std::lock_guard<std::mutex> lock(arm_command_mutex_);
+  const std::array<double, 5> position = stale_arm_.filter(command);
+  if (std::none_of(position.begin(), position.end(), [](double v) { return std::isfinite(v); })) return;  // only stale commands — the firmware holds the current pose
+  bool same = has_arm_target_;
+  for (std::size_t i = 0; i < position.size() && same; ++i) {
+    if (!std::isfinite(position[i])) {
+      continue;  // NaN = hold, not compared
     }
-    // Resend every 300ms even for the same target. Without A for 500ms, OpenCR
-    // overwrites the target with the current position ("hold current pose"), so if left alone
-    // the gravity-sagged position becomes the new target and the arm keeps sinking.
-    if (same && now - last_arm_write_ < std::chrono::milliseconds(kArmKeepaliveMs)) {
-      return;
-    }
-    last_arm_target_ = position;
-    has_arm_target_ = true;
-    last_arm_write_ = now;
+    same = std::isfinite(last_arm_target_[i]) &&
+           std::abs(position[i] - last_arm_target_[i]) <= (i == 4 ? 0.0005 : 0.001);
   }
+  // Resend every 300ms even for the same target. Without A for 500ms, OpenCR
+  // overwrites the target with the current position ("hold current pose"), so if left alone
+  // the gravity-sagged position becomes the new target and the arm keeps sinking.
+  if (same && now - last_arm_write_ < std::chrono::milliseconds(kArmKeepaliveMs)) {
+    return;
+  }
+  last_arm_target_ = position;
+  has_arm_target_ = true;
+  last_arm_write_ = now;
   send_arm_line(position);
 }
 
 // Keep holding the target even if the command source drops (UI reload, node restart).
 // Without this, 500ms after A stops the firmware takes the current (sagged) pose as the new target.
 void OpenCrSerial::arm_keepalive(std::chrono::steady_clock::time_point now) {
-  std::array<double, 5> target{};
-  {
-    std::lock_guard<std::mutex> lock(arm_command_mutex_);
-    if (!has_arm_target_ || now - last_arm_write_ < std::chrono::milliseconds(kArmKeepaliveMs)) {
-      return;
-    }
-    last_arm_write_ = now;
-    target = last_arm_target_;
+  std::lock_guard<std::mutex> lock(arm_command_mutex_);
+  if (!has_arm_target_ || now - last_arm_write_ < std::chrono::milliseconds(kArmKeepaliveMs)) {
+    return;
   }
-  send_arm_line(target);
+  last_arm_write_ = now;
+  send_arm_line(last_arm_target_);
+}
+
+void OpenCrSerial::drop_arm_target() {
+  has_arm_target_ = false;
+  last_arm_target_.fill(std::numeric_limits<double>::quiet_NaN());
+  for (std::size_t i = 0; i < 5; ++i) stale_arm_.mark(i);
 }
 
 void OpenCrSerial::send_arm_line(const std::array<double, 5>& position) {
@@ -158,9 +157,7 @@ void OpenCrSerial::set_arm_torque(bool enabled) {
   {
     // On torque on/off drop the hold target and the controller's stale command — torque on holds the current pose (the firmware targets it)
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
-    has_arm_target_ = false;
-    last_arm_target_.fill(std::numeric_limits<double>::quiet_NaN());
-    for (std::size_t i = 0; i < 5; ++i) stale_arm_.mark(i);
+    drop_arm_target();
   }
   const int on = enabled ? 1 : 0;
   send_arm_torque(enabled ? "AT,1" : "AT,0", {on, on, on, on, on});
@@ -208,6 +205,7 @@ std::optional<bool> OpenCrSerial::wheel_torque() const {
 
 void OpenCrSerial::reboot_arm(const std::array<bool, 5>& joints) {
   {
+    // The controller's command is not marked stale, on purpose: a person asks for the reboot, and the firmware returns the joint slowly
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
     last_arm_target_.fill(std::numeric_limits<double>::quiet_NaN());
     has_arm_target_ = false;
@@ -319,6 +317,7 @@ void OpenCrSerial::reader_loop() {
         arm_torque_.fill(-1), wheel_torque_ = -1;  // a restarted board has everything on, a replugged cable has not
       }
       {
+        std::lock_guard<std::mutex> arm_lock(arm_command_mutex_);  // before fd_mutex_, as write_arm() does
         std::lock_guard<std::mutex> lock(fd_mutex_);
         if (stop_.load()) {
           srf_engine::serial::close_serial(opened);
@@ -328,7 +327,12 @@ void OpenCrSerial::reader_loop() {
           srf_engine::serial::close_serial(opened);
           continue;
         }
+        drop_arm_target();  // the arm may have sagged or been moved by hand while the link was down: no jump back to the old target
         fd_ = opened;
+      }
+      {
+        std::lock_guard<std::mutex> lock(arm_mutex_);
+        arm_status_.present = false;  // the pose is from before: wait for the first M line
       }
       connected_.store(true);
       buffer.clear();

@@ -74,6 +74,7 @@ class OpenCrSerial final : public OpenCrDevice {
   void send_arm_torque(const std::string& line, const std::array<int, 5>& on);  // sends an AT / AR line and notes the torque it leaves
   void send_arm_line(const std::array<double, 5>& position);
   void arm_keepalive(std::chrono::steady_clock::time_point now);
+  void drop_arm_target();  // the arm stays where it is until a new command comes; arm_command_mutex_ held
 
   const double wheel_radius_;
   const double wheel_separation_;
@@ -111,10 +112,10 @@ class OpenCrSerial final : public OpenCrDevice {
   ArmStatus arm_status_;
   // A resend period. Must be shorter than the firmware's ARM_CMD_TIMEOUT_MS (500ms).
   static constexpr int kArmKeepaliveMs = 300;
-  std::mutex arm_command_mutex_;
+  std::mutex arm_command_mutex_;  // held while the A line is sent, so an old target cannot slip out after a reconnect
   std::array<double, 5> last_arm_target_{};
   bool has_arm_target_ = false;
-  StaleArmCommand stale_arm_;  // filters stale commands the controller rewrites after a torque change (arm_command_mutex_)
+  StaleArmCommand stale_arm_;  // filters stale commands the controller rewrites after a torque change or a reconnect (arm_command_mutex_)
   std::chrono::steady_clock::time_point last_arm_write_{};
 
   mutable std::mutex torque_mutex_;  // held while the line is sent, so a reconnect cannot slip in between

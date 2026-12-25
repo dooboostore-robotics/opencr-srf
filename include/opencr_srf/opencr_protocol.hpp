@@ -37,7 +37,7 @@ struct GyroBias {
   }
 };
 
-// On torque on/off, drop the stale arm command the controller was holding (e.g. stow pose) — torque on must hold the current pose, not go to the old one.
+// On torque on/off and when the serial link is reopened, drop the stale arm command the controller was holding (e.g. stow pose) — the arm must hold the current pose, not go to the old one.
 //   The controller rewrites its last command every 50 ms. mark(i): mark that joint's last input stale. filter: values equal to the stale one become NaN (not sent); once it changes (new command) it passes
 struct StaleArmCommand {
   static constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
