@@ -29,9 +29,10 @@ flowchart LR
 | hardware interface | `OpenCrControl` | Joint states and commands for srf-control |
 | sensor | `OpenCrImu` | Publishes the newest IMU line |
 | torque | `TorqueNode` | The `set_torque` services and the torque state at 20 Hz; create it yourself |
+| E-STOP | `EStopNode` | The E-STOP services and its state; create it yourself. The lock itself is in `OpenCrDevice` |
 | interface | `OpenCrDevice` | What all of them talk to |
 | device | `OpenCrSerial` | Serial port, wheel speeds, holding the arm target, reconnecting |
-| line helpers | `opencr_protocol.hpp` | Parsing and formatting, `GyroBias`, `StaleArmCommand`; no serial port, so they are tested alone |
+| line helpers | `opencr_protocol.hpp` | Parsing and formatting, `GyroBias`; no serial port, so they are tested alone |
 | stand-in | `opencr_srf::sim::SimulatedOpenCr` | The same interface, fed by srf-simulator |
 | firmware | `firmware/turtlebot_opencr` | Runs the motors, has its own watchdogs |
 

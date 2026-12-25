@@ -90,6 +90,37 @@ After a reopened link the state is therefore unknown until torque is sent again.
 | `imu` | `Imu` | `imu_link` | as fast as the board sends it (~20 Hz) |
 | `diagnostics` | `DiagnosticArray` | — | 1 Hz: the board's health, see [below](#use-it-in-your-srf-project) |
 
+## E-STOP
+
+One button for the whole robot. A person presses it when the robot is about to do harm; nothing else engages it, and a robot always starts with it off. `opencr_srf::EStopNode(context, device)` (`opencr_srf/nodes/e_stop_node.hpp`) offers it; create it next to `OpenCrNode`. The [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers have the button in the window that chooses the apps.
+
+| Name | Type | What it does |
+|---|---|---|
+| `hardware/e_stop_trigger` | `std_srvs/Trigger` | Presses it |
+| `hardware/e_stop_reset` | `std_msgs/String` → `std_srvs/Trigger` response | Resets the press that the request names (what `hardware/e_stop_press` told). Any other press is refused |
+| `hardware/e_stop_press` | `std_msgs/String`, latched, every 0.5 s | The name of the last press. Every press gets a new one, also while the E-STOP is on, and none comes back after a restart of the app |
+| `hardware/e_stop` | `std_msgs/Bool`, latched, every 0.5 s | Tells the state. Publishing it changes nothing, so a played recording or another robot cannot press or reset it |
+
+| While it is on | |
+|---|---|
+| Wheels | speed 0, whatever is commanded |
+| Arm | holds the pose it had at the press; the torque stays on |
+| Gripper | keeps its grip |
+| Action goals of this app | canceled, also those sent meanwhile; `trajectory_execution_event` `"stop"` goes to this app only, for missions and pilots |
+| Motor reboot (`reboot_arm`) | refused: a rebooted joint moves back by itself |
+| Torque off (`arm/set_torque`, `wheel/set_torque`, single joints) | refused, and the answer says why: without torque the arm falls and the wheels roll |
+| Torque on | reaches only the arm joints that are off. A joint that is on is left alone, or the gripper would lose its grip. When the state is unknown (after a start or a reconnect) it is refused: reset first |
+
+**A person is caught in the arm:** reset the E-STOP, then switch the arm torque off, or use the power switch of the board at once. Both let the arm fall, so hold it.
+
+After the reset nothing goes on by itself: goals are gone, and what is still commanded from before the reset moves nothing. The wheels first need one zero command: let go of the stick for about a second and push it again (a canceled drive ends with a zero, the controller writes one 0.5 s after the last `cmd_vel`, and a velocity smoother needs up to 0.5 s to come down to it). The arm takes a target that changes after 0.5 s without a change. While a canceled goal has not ended yet the reset is refused at once and names it: reset again when it has ended. A reset that was sent before the last press (a slow link, another screen) is refused too, however late it arrives. A press without a connected board answers so: the lock holds, but nothing reached the motors.
+
+The press does not wait for other services of the app, such as a map save.
+
+The lock is in `OpenCrDevice`, under every node: `write`, `write_arm`, `reboot_arm` and the three `set_*_torque` functions pass it before the board (`send_wheels`, `send_arm`, …). A device of your own implements the `send_*` functions. `tests/test_e_stop.cpp` fails when a function that reaches the board is added without a decision about the E-STOP.
+
+**It is software.** It needs the app and the USB link to work, and it is off again after a restart of the app. When the robot does not answer, use the power switch of the board. Without commands the firmware stops the wheels after 0.5 s and lets the arm hold its present pose after 1.5 s.
+
 ## Getting started
 
 Copy the blocks in order. Each one was run as written on macOS and on clean Ubuntu 24.04 and 26.04 machines — no OpenCR board needed.

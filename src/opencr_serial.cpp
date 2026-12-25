@@ -92,7 +92,7 @@ void OpenCrSerial::disconnect() {
   close_fd();
 }
 
-void OpenCrSerial::write_arm(const std::array<double, 5>& command) {
+void OpenCrSerial::send_arm(const std::array<double, 5>& command) {
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard<std::mutex> lock(arm_command_mutex_);
   const std::array<double, 5> position = stale_arm_.filter(command);
@@ -153,17 +153,17 @@ void OpenCrSerial::buzzer(int frequency_hz, int duration_ms) {
   (void)write_command("B," + std::to_string(frequency) + "," + std::to_string(duration));
 }
 
-void OpenCrSerial::set_arm_torque(bool enabled) {
+void OpenCrSerial::send_arm_torque(bool enabled) {
   {
     // On torque on/off drop the hold target and the controller's stale command — torque on holds the current pose (the firmware targets it)
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
     drop_arm_target();
   }
   const int on = enabled ? 1 : 0;
-  send_arm_torque(enabled ? "AT,1" : "AT,0", {on, on, on, on, on});
+  send_torque_line(enabled ? "AT,1" : "AT,0", {on, on, on, on, on});
 }
 
-void OpenCrSerial::set_arm_torque_joints(const std::array<int, 5>& on) {
+void OpenCrSerial::send_arm_torque_joints(const std::array<int, 5>& on) {
   std::string line = "AT";
   {
     // Changed joints drop their hold target — so re-enabling after moving by hand doesn't jump back (the firmware targets the current pose on enable)
@@ -174,10 +174,10 @@ void OpenCrSerial::set_arm_torque_joints(const std::array<int, 5>& on) {
     }
     has_arm_target_ = std::any_of(last_arm_target_.begin(), last_arm_target_.end(), [](double v) { return std::isfinite(v); });
   }
-  send_arm_torque(line, on);
+  send_torque_line(line, on);
 }
 
-void OpenCrSerial::send_arm_torque(const std::string& line, const std::array<int, 5>& on) {
+void OpenCrSerial::send_torque_line(const std::string& line, const std::array<int, 5>& on) {
   const bool present = arm_status().present;  // the firmware ignores AT until it has found the arm (no M lines before that)
   std::lock_guard<std::mutex> lock(torque_mutex_);
   const bool sent = write_command(line) && present;
@@ -186,7 +186,7 @@ void OpenCrSerial::send_arm_torque(const std::string& line, const std::array<int
   }
 }
 
-void OpenCrSerial::set_wheel_torque(bool enabled) {
+void OpenCrSerial::send_wheel_torque(bool enabled) {
   std::lock_guard<std::mutex> lock(torque_mutex_);
   wheel_torque_ = write_command(enabled ? "T,1" : "T,0") ? (enabled ? 1 : 0) : -1;
 }
@@ -198,12 +198,17 @@ std::optional<bool> OpenCrSerial::arm_torque() const {
   return false;
 }
 
+std::array<int, 5> OpenCrSerial::arm_torque_joints() const {
+  std::lock_guard<std::mutex> lock(torque_mutex_);
+  return arm_torque_;
+}
+
 std::optional<bool> OpenCrSerial::wheel_torque() const {
   std::lock_guard<std::mutex> lock(torque_mutex_);
   return wheel_torque_ < 0 ? std::nullopt : std::optional<bool>(wheel_torque_ > 0);
 }
 
-void OpenCrSerial::reboot_arm(const std::array<bool, 5>& joints) {
+void OpenCrSerial::send_arm_reboot(const std::array<bool, 5>& joints) {
   {
     // The controller's command is not marked stale, on purpose: a person asks for the reboot, and the firmware returns the joint slowly
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
@@ -216,7 +221,7 @@ void OpenCrSerial::reboot_arm(const std::array<bool, 5>& joints) {
     line += joints[i] ? ",1" : ",0";
     on[i] = joints[i] ? 1 : -1;  // the firmware switches a rebooted joint's torque on
   }
-  send_arm_torque(line, on);
+  send_torque_line(line, on);
 }
 
 void OpenCrSerial::reboot_arm_all() {
@@ -228,7 +233,7 @@ ArmStatus OpenCrSerial::arm_status() const {
   return arm_status_;
 }
 
-void OpenCrSerial::write(const srf_engine::msgs::Twist& command) {
+void OpenCrSerial::send_wheels(const srf_engine::msgs::Twist& command) {
   const auto [left, right] = wheel_speeds(command, wheel_radius_, wheel_separation_, max_wheel_);
   {
     std::lock_guard<std::mutex> lock(command_mutex_);
@@ -317,7 +322,7 @@ void OpenCrSerial::reader_loop() {
         arm_torque_.fill(-1), wheel_torque_ = -1;  // a restarted board has everything on, a replugged cable has not
       }
       {
-        std::lock_guard<std::mutex> arm_lock(arm_command_mutex_);  // before fd_mutex_, as write_arm() does
+        std::lock_guard<std::mutex> arm_lock(arm_command_mutex_);  // before fd_mutex_, as send_arm() does
         std::lock_guard<std::mutex> lock(fd_mutex_);
         if (stop_.load()) {
           srf_engine::serial::close_serial(opened);

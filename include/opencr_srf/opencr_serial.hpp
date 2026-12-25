@@ -38,16 +38,10 @@ class OpenCrSerial final : public OpenCrDevice {
   void connect() override;
   void disconnect() override;
 
-  void write(const srf_engine::msgs::Twist& command) override;
-  void write_arm(const std::array<double, 5>& position) override;  // NaN = hold that joint
-  void set_arm_torque(bool enabled) override;
-  void set_arm_torque_joints(const std::array<int, 5>& on) override;
-  void set_wheel_torque(bool enabled) override;  // T,1 / T,0
   [[nodiscard]] std::optional<bool> arm_torque() const override;
   [[nodiscard]] std::optional<bool> wheel_torque() const override;
+  [[nodiscard]] std::array<int, 5> arm_torque_joints() const override;
   void buzzer(int frequency_hz, int duration_ms) override;  // B,<Hz>,<ms>
-  // AR: reboot the selected DYNAMIXELs to clear Hardware Error. true = joint1..4/gripper.
-  void reboot_arm(const std::array<bool, 5>& joints) override;
   void reboot_arm_all();
   void tick() override;
 
@@ -66,12 +60,20 @@ class OpenCrSerial final : public OpenCrDevice {
   [[nodiscard]] std::string last_error() const override;
   [[nodiscard]] const std::string& port() const override { return port_; }
 
+ protected:
+  void send_wheels(const srf_engine::msgs::Twist& command) override;
+  void send_arm(const std::array<double, 5>& position) override;
+  void send_arm_torque(bool enabled) override;
+  void send_arm_torque_joints(const std::array<int, 5>& on) override;
+  void send_wheel_torque(bool enabled) override;  // T,1 / T,0
+  void send_arm_reboot(const std::array<bool, 5>& joints) override;  // AR: clears the Hardware Error of the selected DYNAMIXELs. true = joint1..4/gripper
+
  private:
   void reader_loop();
   void on_line(const std::string& line);
   void close_fd();
   bool write_command(const std::string& line);
-  void send_arm_torque(const std::string& line, const std::array<int, 5>& on);  // sends an AT / AR line and notes the torque it leaves
+  void send_torque_line(const std::string& line, const std::array<int, 5>& on);  // sends an AT / AR line and notes the torque it leaves
   void send_arm_line(const std::array<double, 5>& position);
   void arm_keepalive(std::chrono::steady_clock::time_point now);
   void drop_arm_target();  // the arm stays where it is until a new command comes; arm_command_mutex_ held

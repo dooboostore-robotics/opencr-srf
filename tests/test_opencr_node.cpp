@@ -26,16 +26,16 @@ class FakeOpenCr final : public opencr_srf::OpenCrDevice {
   void connect() override {}
   void disconnect() override {}
   [[nodiscard]] bool is_connected() const override { return true; }
-  void write(const srf_engine::msgs::Twist& command) override { linear_x = command.linear.x; }
-  void write_arm(const std::array<double, 5>&) override {}
+  void send_wheels(const srf_engine::msgs::Twist& command) override { linear_x = command.linear.x; }
+  void send_arm(const std::array<double, 5>&) override {}
   std::optional<bool> arm, wheel;  // torque as last sent
   double age = 0.0;                // s since the last board status
-  void set_arm_torque(bool on) override { arm = on; }
-  void set_wheel_torque(bool) override {}  // a board that does not obey
+  void send_arm_torque(bool on) override { arm = on; }
+  void send_wheel_torque(bool) override {}  // a board that does not obey
   [[nodiscard]] std::optional<bool> arm_torque() const override { return arm; }
   [[nodiscard]] std::optional<bool> wheel_torque() const override { return wheel; }
   void buzzer(int, int) override {}
-  void reboot_arm(const std::array<bool, 5>&) override {}
+  void send_arm_reboot(const std::array<bool, 5>&) override {}
   void tick() override { ++ticks; }
   [[nodiscard]] std::optional<srf_engine::msgs::Imu> consume_imu() override {
     ++imu_reads;

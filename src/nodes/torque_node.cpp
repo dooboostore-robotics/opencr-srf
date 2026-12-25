@@ -12,11 +12,11 @@ TorqueNode::TorqueNode(srf_engine::Context& context, OpenCrDevice& device, std::
       device_(device),
       data_timeout_(declare_parameter<double>("data_timeout", 0.15, [](double value) { return value > 0.0; })) {
   create_service<SetBoolRequest, SetBoolResponse>("arm/set_torque", [this](const SetBoolRequest& request) {
-    device_.set_arm_torque(request.data);
+    if (!device_.set_arm_torque(request.data)) return SetBoolResponse{false, TORQUE_REFUSED};
     return reply(request.data, device_.arm_torque(), "팔");
   });
   create_service<SetBoolRequest, SetBoolResponse>("wheel/set_torque", [this](const SetBoolRequest& request) {
-    device_.set_wheel_torque(request.data);
+    if (!device_.set_wheel_torque(request.data)) return SetBoolResponse{false, TORQUE_REFUSED};
     return reply(request.data, device_.wheel_torque(), "바퀴");
   });
   create_timer(0.05, [this] { publish_state(); });

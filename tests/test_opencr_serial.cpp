@@ -410,3 +410,92 @@ SRF_TEST(opencr_serial_arm_is_not_pulled_to_zero_at_start) {
 
 SRF_TEST(opencr_serial_unplugged_trajectory_is_canceled_and_wheels_come_back) { unplug_in_a_trajectory(false); }
 SRF_TEST(opencr_serial_unplugged_trajectory_through_a_topic_is_canceled_too) { unplug_in_a_trajectory(true); }
+
+// The cable comes out while the E-STOP is on, or it is pressed while the cable is out: still on when the cable is back, and the arm is not pulled to the pose of the press
+SRF_TEST(opencr_serial_e_stop_stays_on_through_an_unplug) {
+  for (const bool pressed_unplugged : {false, true}) {
+    Cable cable;
+    if (!cable.plug_in()) return;
+    opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+    opencr.start();
+    CHECK(wait_for([&] { return opencr.is_connected(); }));
+    CHECK(write_all_fd(cable.master, "M,0.1,0,0,0.2,0,0,0.3,0,0,0.4,0,0,0.012,0,0\n"));
+    CHECK(wait_for([&] { return opencr.arm_status().present; }));
+    const auto run = [&] {  // 1 s of a controller that goes on writing
+      std::string lines;
+      for (int i = 0; i < 50; ++i) {
+        opencr.write(srf_engine::msgs::Twist{{0.1, 0.0, 0.0}, {}});
+        opencr.write_arm({1.0, 1.0, 1.0, 1.0, 0.0});
+        opencr.tick();
+        lines += read_available(cable.master, 20);
+      }
+      return lines;
+    };
+    CHECK(run().find("C,3") != std::string::npos);
+    if (!pressed_unplugged) opencr.set_e_stop(true);
+    cable.pull_out();
+    CHECK(wait_for([&] { return !opencr.is_connected(); }));
+    if (pressed_unplugged) opencr.set_e_stop(true);
+    CHECK(cable.plug_in());
+    CHECK(wait_for([&] { return opencr.is_connected(); }));
+    CHECK(opencr.e_stop());
+    std::string lines = run();
+    CHECK(write_all_fd(cable.master, "M,-0.3,0,0,-0.3,0,0,-0.3,0,0,-0.3,0,0,0.0,0,0\n"));  // the arm sagged meanwhile
+    CHECK(wait_for([&] { return opencr.arm_status().present; }));
+    lines += run();
+    CHECK(opencr.e_stop());
+    CHECK(lines.find("C,0.0000,0.0000\n") != std::string::npos);
+    CHECK(lines.find("C,3") == std::string::npos);
+    CHECK(lines.find("A,") == std::string::npos);  // no jump: the firmware holds the pose the arm has
+    CHECK(!opencr.reboot_arm({true, false, false, false, false}));
+    opencr.stop();
+  }
+}
+
+// What the board hears while the E-STOP is on: C with 0, A with the pose of the press and an empty gripper field (the firmware keeps its goal), no AR
+SRF_TEST(opencr_serial_e_stop_on_the_wire) {
+  Cable cable;
+  if (!cable.plug_in()) return;
+  opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+  opencr.start();
+  CHECK(wait_for([&] { return opencr.is_connected(); }));
+  CHECK(write_all_fd(cable.master, "M,0.1,0,0,0.2,0,0,0.3,0,0,0.4,0,0,0.012,0,0\n"));
+  CHECK(wait_for([&] { return opencr.arm_status().present; }));
+  const auto run = [&](double target, double speed = 0.1) {  // 0.7 s of a controller that writes everything
+    std::string lines;
+    for (int i = 0; i < 35; ++i) {
+      opencr.write(srf_engine::msgs::Twist{{speed, 0.0, 0.0}, {}});
+      opencr.write_arm({target, target, target, target, 0.0});
+      opencr.tick();
+      lines += read_available(cable.master, 20);
+    }
+    return lines;
+  };
+  CHECK(run(1.0).find("A,1.00000,1.00000,1.00000,1.00000,0.00000\n") != std::string::npos);
+  opencr.set_e_stop(true);
+  (void)read_available(cable.master, 50);
+  opencr.reboot_arm_all();
+  std::string lines = run(1.5);
+  CHECK(lines.find("C,0.0000,0.0000\n") != std::string::npos);
+  CHECK(lines.find("A,0.10000,0.20000,0.30000,0.40000,\n") != std::string::npos);  // again and again: the firmware lets the arm sag 1.5 s after the last A
+  CHECK(lines.find("A,1") == std::string::npos);
+  CHECK(lines.find("AR") == std::string::npos);
+  CHECK(lines.find("C,3") == std::string::npos);
+
+  CHECK(!opencr.set_arm_torque(false));  // the arm would fall
+  CHECK(!opencr.set_arm_torque(true));  // unknown: the gripper may hold something, and the firmware would aim it at the place where it is
+  lines = run(1.5);
+  CHECK(lines.find("AT") == std::string::npos);
+  CHECK(lines.find("A,0.10000,0.20000,0.30000,0.40000,\n") != std::string::npos);
+
+  opencr.set_e_stop(false);
+  lines = run(1.5);  // the controller goes on repeating the target it had
+  CHECK(lines.find("A,1") == std::string::npos);
+  CHECK(lines.find("C,3") == std::string::npos);  // and the speed it had
+  CHECK(run(1.5, 0.05).find("C,1") == std::string::npos);  // another speed is not enough
+  (void)run(1.5, 0.0);
+  lines = run(0.7, 0.05);  // new commands
+  CHECK(lines.find("C,1.5152,1.5152\n") != std::string::npos);
+  CHECK(lines.find("A,0.70000,0.70000,0.70000,0.70000,\n") != std::string::npos);
+  opencr.stop();
+}

@@ -47,11 +47,11 @@ void SimulatedOpenCr::detach() {
   arm_ = nullptr;
 }
 
-void SimulatedOpenCr::write(const srf_engine::msgs::Twist& command) {
+void SimulatedOpenCr::send_wheels(const srf_engine::msgs::Twist& command) {
   if (drive_ != nullptr) drive_->set_command(command);
 }
 
-void SimulatedOpenCr::write_arm(const std::array<double, 5>& position) {
+void SimulatedOpenCr::send_arm(const std::array<double, 5>& position) {
   if (arm_ == nullptr) return;
   std::array<double, 5> fresh;
   {
@@ -61,7 +61,7 @@ void SimulatedOpenCr::write_arm(const std::array<double, 5>& position) {
   arm_->set_arm_command(std::vector<double>(fresh.begin(), fresh.end()));
 }
 
-void SimulatedOpenCr::set_arm_torque(bool enabled) {
+void SimulatedOpenCr::send_arm_torque(bool enabled) {
   if (arm_ == nullptr) return;
   {
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
@@ -71,7 +71,7 @@ void SimulatedOpenCr::set_arm_torque(bool enabled) {
   arm_torque_.store(enabled);
 }
 
-void SimulatedOpenCr::set_wheel_torque(bool enabled) {
+void SimulatedOpenCr::send_wheel_torque(bool enabled) {
   if (drive_ == nullptr) return;
   drive_->set_wheel_torque(enabled);
   wheel_torque_.store(enabled);
@@ -79,7 +79,7 @@ void SimulatedOpenCr::set_wheel_torque(bool enabled) {
 
 std::optional<bool> SimulatedOpenCr::arm_torque() const { return arm_ != nullptr ? std::optional<bool>(arm_torque_.load()) : std::nullopt; }
 std::optional<bool> SimulatedOpenCr::wheel_torque() const { return drive_ != nullptr ? std::optional<bool>(wheel_torque_.load()) : std::nullopt; }
-void SimulatedOpenCr::reboot_arm(const std::array<bool, 5>&) {}
+void SimulatedOpenCr::send_arm_reboot(const std::array<bool, 5>&) {}
 
 void SimulatedOpenCr::buzzer(int frequency_hz, int duration_ms) {
   std::printf("[opencr_srf::sim] buzzer %d Hz %d ms\n", frequency_hz, duration_ms);

@@ -46,14 +46,9 @@ class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simula
   void connect() override { connected_.store(true); }
   void disconnect() override { connected_.store(false); }
   [[nodiscard]] bool is_connected() const override { return connected_.load(); }
-  void write(const srf_engine::msgs::Twist& command) override;
-  void write_arm(const std::array<double, 5>& position) override;
-  void set_arm_torque(bool enabled) override;  // off: the arm goes limp (robots with physics), like the real board
-  void set_wheel_torque(bool enabled) override;
   [[nodiscard]] std::optional<bool> arm_torque() const override;
   [[nodiscard]] std::optional<bool> wheel_torque() const override;
   void buzzer(int frequency_hz, int duration_ms) override;
-  void reboot_arm(const std::array<bool, 5>& joints) override;
   void tick() override {}
   [[nodiscard]] std::optional<srf_engine::msgs::Imu> consume_imu() override;
   [[nodiscard]] opencr_srf::ArmStatus arm_status() const override;
@@ -68,6 +63,13 @@ class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simula
   [[nodiscard]] std::string last_error() const override { return {}; }
   [[nodiscard]] const std::string& port() const override { return port_; }
   [[nodiscard]] std::string noise_summary() const;
+
+ protected:
+  void send_wheels(const srf_engine::msgs::Twist& command) override;
+  void send_arm(const std::array<double, 5>& position) override;
+  void send_arm_torque(bool enabled) override;  // off: the arm goes limp (robots with physics), like the real board
+  void send_wheel_torque(bool enabled) override;
+  void send_arm_reboot(const std::array<bool, 5>& joints) override;
 
  private:
   struct Noise {
