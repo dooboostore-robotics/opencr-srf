@@ -72,7 +72,7 @@ export function init(host) {
     show();
   });
   // 로봇 여럿: 보는 로봇의 것을 보인다 — 바꾸면 앞 로봇의 값을 지운다
-  window.addEventListener('robot-focus', () => { latest = null; show(); });
+  window.addEventListener('app-reference', () => { latest = null; show(); });
   setInterval(show, 1000);
   show();
 }
