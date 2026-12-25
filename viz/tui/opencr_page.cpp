@@ -6,11 +6,11 @@
 
 namespace opencr_srf::viz {
 
-OpenCrPage::OpenCrPage(const srf_viz::core::DeviceStatus& status) : Menu(srf_viz::tr("OpenCR (board · battery)"), Place::Main), status_(status) {}
+OpenCrPage::OpenCrPage(const srf_viz::core::DeviceStatus& status) : Menu(srf_viz::tr("opencr-srf.opencr.opencr_board_battery"), Place::Main), status_(status) {}
 
 srf_viz::tui::Lines OpenCrPage::center_lines() {
   const auto status = status_.current();
-  if (!status) return {{status_.name() + srf_viz::tr(": no data (not in diagnostics for 3 s)"), srf_viz::core::Tone::Dim}};
+  if (!status) return {{status_.name() + srf_viz::tr("opencr-srf.opencr.no_data_not_in_diagnostics"), srf_viz::core::Tone::Dim}};
   return OpenCrReport(*status).lines();
 }
 

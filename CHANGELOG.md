@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The text of the viewer plugins is English in the source and shown in the language of the viewer (Korean: `lang/ko.json`; see "Texts in other languages" of srf-engine).
+- The texts of the viewer plugins are in `artifacts/lang/`, one file per language, and shown in the language of the viewer (see "Texts in other languages" of srf-engine).
 - `OpenCrNode` takes the app's `srf_control::ControlManager` as its second argument (`OpenCrNode(context, controls, device, …)`; it used `context.controls()`), and `OpenCrControl` is a `srf_control::Control`: hardware control moved from srf-engine to [srf-control](https://github.com/dooboostore-robotics/srf-control), a new dependency. Parameters, topics and interfaces are unchanged.
 - Name remapping (`Context::Options::remappings` of srf-engine) also covers the topics the sensor publishes (`imu`).
 - The node header ends in `_node` like its class: `opencr_srf/nodes/opencr.hpp` → `opencr_srf/nodes/opencr_node.hpp` (`OpenCrNode` unchanged).

@@ -18,7 +18,7 @@ void OpenCrTuiPlugin::install(srf_viz::tui::App& app) {
   status_ = std::make_unique<srf_viz::core::DeviceStatus>(app.store(), status_name_);
   const srf_viz::core::DeviceStatus& status = *status_;
   app.navigator().route("opencr", [&status](const srf_viz::core::Params&) { return std::make_unique<OpenCrPage>(status); });
-  app.window().main_menu().add<srf_viz::tui::GoMenu>(menu_key_, srf_viz::tr("OpenCR (board · battery)"), app.window(), [&app] { return app.navigator().make("opencr"); });
+  app.window().main_menu().add<srf_viz::tui::GoMenu>(menu_key_, srf_viz::tr("opencr-srf.opencr.opencr_board_battery"), app.window(), [&app] { return app.navigator().make("opencr"); });
 }
 
 }  // namespace opencr_srf::viz

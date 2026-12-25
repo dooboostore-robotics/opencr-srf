@@ -32,17 +32,17 @@ srf_viz::core::Lines OpenCrReport::lines() const {
   const auto row = [&lines](std::string label, std::string value, Tone tone = Tone::Normal) {
     lines.push_back({.text = std::move(label), .tone = tone, .bold = tone != Tone::Dim, .value = std::move(value)});
   };
-  lines.push_back({.text = srf_viz::tr("battery"),
+  lines.push_back({.text = srf_viz::tr("opencr-srf.common.battery"),
                    .tone = battery,
                    .bold = true,
                    .figure = srf_viz::core::Progress{charge},
                    .value = srf_viz::core::percent(charge),
                    .note = get("battery") + " V"});
-  row(srf_viz::tr("wheel temp"), "L " + get("left_temperature") + "℃ · R " + get("right_temperature") + "℃");
-  row(srf_viz::tr("wheel current"), "L " + get("left_current") + " A · R " + get("right_current") + " A");
-  row(srf_viz::tr("last error"), last_error, last_error == "-" ? Tone::Good : Tone::Error);
-  row(srf_viz::tr("link"), srf_viz::i18n::text("%s · bad lines %s · errors %s · age %s s", get("port").c_str(), get("bad_lines").c_str(), get("errors").c_str(), get("status_age").c_str()), Tone::Dim);
-  row(srf_viz::tr("uptime"), get("uptime_ms") + " ms", Tone::Dim);
+  row(srf_viz::tr("opencr-srf.common.wheel_temp"), "L " + get("left_temperature") + "℃ · R " + get("right_temperature") + "℃");
+  row(srf_viz::tr("opencr-srf.common.wheel_current"), "L " + get("left_current") + " A · R " + get("right_current") + " A");
+  row(srf_viz::tr("opencr-srf.common.last_error"), last_error, last_error == "-" ? Tone::Good : Tone::Error);
+  row(srf_viz::tr("opencr-srf.common.link"), srf_viz::i18n::text("opencr-srf.common.bad_lines_errors_age_s", get("port").c_str(), get("bad_lines").c_str(), get("errors").c_str(), get("status_age").c_str()), Tone::Dim);
+  row(srf_viz::tr("opencr-srf.common.uptime"), get("uptime_ms") + " ms", Tone::Dim);
   return lines;
 }
 

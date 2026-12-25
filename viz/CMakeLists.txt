@@ -44,4 +44,4 @@ if(TARGET srf_viz::tui AND TARGET opencr_srf_viz_core AND NOT TARGET opencr_srf_
   endif()
 endif()
 
-srf_engine_translations(opencr_srf_viz_core opencr_srf_viz_qt opencr_srf_viz_web)  # ../lang/ko.json
+srf_engine_translations(opencr_srf_viz_core opencr_srf_viz_qt opencr_srf_viz_web)  # ../artifacts/lang

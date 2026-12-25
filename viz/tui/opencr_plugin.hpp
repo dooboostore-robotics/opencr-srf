@@ -17,7 +17,7 @@ class OpenCrTuiPlugin final : public srf_viz::tui::Plugin {
  public:
   explicit OpenCrTuiPlugin(std::string status_name = "OpenCR", std::string menu_key = "c");
   ~OpenCrTuiPlugin() override;
-  [[nodiscard]] srf_viz::tui::PluginInfo info() const override { return {"opencr", srf_viz::tr("OpenCR (board · battery)")}; }
+  [[nodiscard]] srf_viz::tui::PluginInfo info() const override { return {"opencr", srf_viz::tr("opencr-srf.opencr.opencr_board_battery")}; }
   void install(srf_viz::tui::App& app) override;
 
  private:
