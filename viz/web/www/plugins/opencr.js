@@ -1,4 +1,4 @@
-import { tr } from '../i18n.js';
+import { say, t } from '../i18n.js';
 import { button, buttonRow, row, setLevel } from './util.js';
 
 // OpenCR panel (opencr_srf): the board's diagnostics status from OpenCrNode — level, message, battery voltage,
@@ -9,13 +9,13 @@ const LEVELS = ['ok', 'warn', 'bad'];
 
 export function init(host) {
   const body = host.addPanel('OpenCR');
-  const status = row(body, tr('opencr-srf.opencr.status'));
-  const battery = row(body, tr('opencr-srf.common.battery'));
-  const temperature = row(body, tr('opencr-srf.common.wheel_temp'));
-  const current = row(body, tr('opencr-srf.common.wheel_current'));
-  const lastError = row(body, tr('opencr-srf.common.last_error'));
-  const link = row(body, tr('opencr-srf.common.link'));
-  const uptime = row(body, tr('opencr-srf.common.uptime'));
+  const status = row(body, t('opencr-srf.opencr.status'));
+  const battery = row(body, t('opencr-srf.common.battery'));
+  const temperature = row(body, t('opencr-srf.common.wheel_temp'));
+  const current = row(body, t('opencr-srf.common.wheel_current'));
+  const lastError = row(body, t('opencr-srf.common.last_error'));
+  const link = row(body, t('opencr-srf.common.link'));
+  const uptime = row(body, t('opencr-srf.common.uptime'));
   for (const node of [battery, temperature, current, lastError]) node.style.fontWeight = '600';
 
   if (typeof host.beep === 'function') {
@@ -25,14 +25,14 @@ export function init(host) {
       field.type = 'number';
       field.step = String(step);
       field.value = String(value);
-      field.title = label;
+      say(field, label, 'title');
       field.style.width = '72px';
       buzzerRow.append(field);
       return field;
     };
-    const frequency = numberField(tr('opencr-srf.opencr.beep_hz'), 2000, 100);
-    const duration = numberField(tr('opencr-srf.opencr.beep_ms'), 150, 10);
-    button(buzzerRow, tr('opencr-srf.opencr.beep_2'), () => host.beep(frequency.value, duration.value), 'primary');
+    const frequency = numberField(t('opencr-srf.opencr.beep_hz'), 2000, 100);
+    const duration = numberField(t('opencr-srf.opencr.beep_ms'), 150, 10);
+    button(buzzerRow, t('opencr-srf.opencr.beep_2'), () => host.beep(frequency.value, duration.value), 'primary');
   }
 
   // 3S Li-ion, roughly 9.6 V (0 %) … 12.6 V (100 %). Sags under load, so a hint only.
@@ -43,7 +43,7 @@ export function init(host) {
   let at = 0;
   const show = () => {
     if (!latest || performance.now() - at > 3000) {
-      setLevel(status, tr('opencr-srf.opencr.no_data_2', NAME));
+      setLevel(status, t('opencr-srf.opencr.no_data_2', NAME));
       for (const node of [battery, temperature, current, lastError, link, uptime]) setLevel(node, '-');
       return;
     }
@@ -58,9 +58,9 @@ export function init(host) {
     setLevel(temperature, `L ${fixed(num('left_temperature'), 0)}℃ · R ${fixed(num('right_temperature'), 0)}℃`);
     setLevel(current, `L ${fixed(num('left_current'), 2)} A · R ${fixed(num('right_current'), 2)} A`);
     setLevel(lastError, get('last_error'), get('last_error') === '-' ? 'ok' : 'bad');
-    setLevel(link, tr('opencr-srf.common.bad_lines_errors_age_s', get('port'), get('bad_lines'), get('errors'), fixed(num('status_age'), 2)));
+    setLevel(link, t('opencr-srf.common.bad_lines_errors_age_s', get('port'), get('bad_lines'), get('errors'), fixed(num('status_age'), 2)));
     const seconds = num('uptime_ms') / 1000;
-    setLevel(uptime, Number.isFinite(seconds) ? tr('opencr-srf.opencr.h_m_2', Math.floor(seconds / 3600), String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')) : '-');
+    setLevel(uptime, Number.isFinite(seconds) ? t('opencr-srf.opencr.h_m_2', Math.floor(seconds / 3600), String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')) : '-');
   };
 
   host.onTopic('diagnostics', (message) => {
