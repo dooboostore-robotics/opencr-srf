@@ -23,6 +23,7 @@
 #include "srf_engine/node.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace opencr_srf::viz {
 
@@ -102,18 +103,18 @@ void OpenCrQtPlugin::initialize(srf_viz::qt::VizHost& host) {
     target->setWordWrap(true);
     grid->addWidget(target, row, 1);
   };
-  add_row(srf_viz::tr("opencr-srf.opencr.status"), status_);
-  add_row(srf_viz::tr("opencr-srf.common.battery"), battery_);
-  add_row(srf_viz::tr("opencr-srf.common.wheel_temp"), temperature_);
-  add_row(srf_viz::tr("opencr-srf.common.wheel_current"), current_);
-  add_row(srf_viz::tr("opencr-srf.common.last_error"), error_);
-  add_row(srf_viz::tr("opencr-srf.common.link"), link_);
-  add_row(srf_viz::tr("opencr-srf.common.uptime"), uptime_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.opencr.status"), status_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.common.battery"), battery_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.common.wheel_temp"), temperature_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.common.wheel_current"), current_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.common.last_error"), error_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.common.link"), link_);
+  add_row(srf_viz::i18n::tr_later("opencr-srf.common.uptime"), uptime_);
   grid->setColumnStretch(1, 1);
   layout->addLayout(grid);
 
   auto* buzzer = new QHBoxLayout();
-  buzzer->addWidget(new QLabel(QObject::tr("opencr-srf.opencr.beep"), panel));
+  buzzer->addWidget(srf_viz::qt::say(new QLabel(panel), "opencr-srf.opencr.beep"));
   frequency_ = new QSpinBox(panel);
   frequency_->setRange(100, 8000);
   frequency_->setSingleStep(100);
@@ -124,7 +125,7 @@ void OpenCrQtPlugin::initialize(srf_viz::qt::VizHost& host) {
   duration_->setSingleStep(10);
   duration_->setValue(150);
   duration_->setSuffix(" ms");
-  auto* beep_button = new QPushButton(QObject::tr("opencr-srf.opencr.beep_2"), panel);
+  auto* beep_button = srf_viz::qt::say(new QPushButton(panel), "opencr-srf.opencr.beep_2");
   buzzer->addWidget(frequency_);
   buzzer->addWidget(duration_);
   buzzer->addWidget(beep_button);

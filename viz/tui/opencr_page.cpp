@@ -6,7 +6,7 @@
 
 namespace opencr_srf::viz {
 
-OpenCrPage::OpenCrPage(const srf_viz::core::DeviceStatus& status) : Menu(srf_viz::tr("opencr-srf.opencr.opencr_board_battery"), Place::Main), status_(status) {}
+OpenCrPage::OpenCrPage(const srf_viz::core::DeviceStatus& status) : Menu(srf_viz::i18n::tr_later("opencr-srf.opencr.opencr_board_battery"), Place::Main), status_(status) {}
 
 srf_viz::tui::Lines OpenCrPage::center_lines() {
   const auto status = status_.current();
