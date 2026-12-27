@@ -1,4 +1,4 @@
-extends: default.yaml
+extends: ./default.yaml
 translation:
   "opencr-srf.common.bad_lines_errors_age_s": "%s · 깨진 줄 %s · 오류 %s · 나이 %s s"
   "opencr-srf.common.battery": "배터리"
