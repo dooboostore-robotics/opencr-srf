@@ -130,9 +130,10 @@ SRF_TEST(break_cable_and_torque) {
   CHECK(until([&] { return s.is_connected(); })); say("M,0.7,0,0,0.7,0,0,0.7,0,0,0.7,0,0,0.012,0,0\n"); drive(1.3, 40);
   std::string l = drain(m, 30); std::printf("  replugged: A lines %d, C moving %d\n", l.find("A,") != std::string::npos, l.find("C,3") != std::string::npos);
   CHECK(l.find("A,") == std::string::npos); CHECK(l.find("C,3") == std::string::npos);
-  s.set_arm_torque(false); s.set_wheel_torque(false); l = drain(m, 60); std::printf("  torque off while pressed reaches the board: arm %d wheels %d\n", l.find("AT,0") != std::string::npos, l.find("T,0\n", l.find("AT,0") + 4) != std::string::npos);
-  CHECK(l.find("AT,0") == std::string::npos);
-  s.set_e_stop(false);
+  CHECK(l.find("AT,0") != std::string::npos); CHECK(l.starts_with("T,0\n") || l.find("\nT,0\n") != std::string::npos);  // pressed without the cable: the torque goes as soon as the board is back
+  CHECK(s.arm_torque() == std::optional<bool>(false) && s.wheel_torque() == std::optional<bool>(false));
+  s.set_e_stop(false); l = drain(m, 60); std::printf("  reset: %s", l.c_str());
+  CHECK(l.find("AT,1") != std::string::npos && l.find("T,1") != std::string::npos);
   for (int i = 0; i < 20000; ++i) s.buzzer(440, 10);  // the board reads nothing: the buffer is full
   const auto t = Clock::now(); s.set_e_stop(true); std::printf("  full buffer: press took %.3f s, errors %llu\n", since(t), static_cast<unsigned long long>(s.error_count())); CHECK(since(t) < 1.0);
   s.stop(); ::unlink(link.c_str()); ::close(m); ::close(sl);

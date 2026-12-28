@@ -1,4 +1,5 @@
-// The E-STOP: once pressed nothing moves a motor, whichever way the command comes; after the reset only new commands do.
+// The E-STOP and the E-PAUSE: once pressed nothing moves a motor, whichever way the command comes; after the reset only new commands do.
+// The E-STOP takes all torque away, the E-PAUSE holds.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -42,7 +43,8 @@ class Board final : public opencr_srf::OpenCrDevice {
   std::atomic<int> reboots{0};
   std::atomic<bool> connected{true};
   std::string torque_lines;
-  std::array<int, 5> torque{1, 1, 1, 1, 1};
+  std::array<int, 5> torque{1, 1, 1, 1, 1};  // a test may set it; the functions below too
+  std::atomic<int> wheels{1};
   opencr_srf::ArmStatus arm;
   Joints told() const {  // the last target of every joint, as the motors keep it
     std::lock_guard<std::mutex> lock(mutex_);
@@ -54,7 +56,7 @@ class Board final : public opencr_srf::OpenCrDevice {
   void disconnect() override {}
   [[nodiscard]] bool is_connected() const override { return connected; }
   [[nodiscard]] std::optional<bool> arm_torque() const override { return true; }
-  [[nodiscard]] std::optional<bool> wheel_torque() const override { return true; }
+  [[nodiscard]] std::optional<bool> wheel_torque() const override { return wheels < 0 ? std::nullopt : std::optional<bool>(wheels > 0); }
   [[nodiscard]] std::array<int, 5> arm_torque_joints() const override { return torque; }
   void buzzer(int, int) override {}
   void tick() override {}
@@ -79,13 +81,16 @@ class Board final : public opencr_srf::OpenCrDevice {
       if (std::isfinite(position[i])) told_[i] = position[i];
   }
   void send_arm_reboot(const std::array<bool, 5>&) override { ++reboots; }
-  void send_arm_torque(bool on) override { torque_lines += on ? "A1 " : "A0 "; }
+  void send_arm_torque(bool on) override { torque_lines += on ? "A1 " : "A0 ", torque.fill(on ? 1 : 0); }
   void send_arm_torque_joints(const std::array<int, 5>& on) override {
     torque_lines += "J";
-    for (const int one : on) torque_lines += one < 0 ? "-" : one > 0 ? "1" : "0";
+    for (std::size_t i = 0; i < on.size(); ++i) {
+      torque_lines += on[i] < 0 ? "-" : on[i] > 0 ? "1" : "0";
+      if (on[i] >= 0) torque[i] = on[i];
+    }
     torque_lines += " ";
   }
-  void send_wheel_torque(bool on) override { torque_lines += on ? "W1 " : "W0 "; }
+  void send_wheel_torque(bool on) override { torque_lines += on ? "W1 " : "W0 ", wheels = on ? 1 : 0; }
 
  private:
   mutable std::mutex mutex_;
@@ -119,18 +124,18 @@ std::string read_file(const std::string& name) {
 }
 }  // namespace
 
-SRF_TEST(e_stop_locks_the_motors_until_the_reset) {
+SRF_TEST(e_pause_holds_until_the_reset) {
   Board board;
   board.arm.present = true;
   board.arm.position = {0.1, 0.2, 0.3, 0.4, 0.012};  // the fingers are stopped by an object: told to close further
   board.write(forward(0.2));
   board.write_arm({1.0, 1.0, 1.0, 1.0, -0.01});
-  board.set_e_stop(true);
+  board.set_e_pause(true);
   const Joints held{0.1, 0.2, 0.3, 0.4, -0.01};  // the pose of the press, and the grip as it was
   CHECK(board.speed.load() == 0.0);
   CHECK(board.told() == held);
   board.arm.position = {0.15, 0.25, 0.35, 0.45, 0.012};
-  board.set_e_stop(true);  // pressed again
+  board.set_e_pause(true);  // pressed again
   for (int i = 0; i < 20; ++i) {
     board.write(forward(0.2));
     board.write_arm({1.0 + i * 0.1, 1.0, 1.0, 1.0, 0.02});
@@ -140,7 +145,7 @@ SRF_TEST(e_stop_locks_the_motors_until_the_reset) {
   }
   CHECK_EQ(0, board.reboots.load());
 
-  board.set_e_stop(false);
+  board.set_e_pause(false);
   for (int i = 0; i < 40; ++i) board.write_arm({2.9 - i * 0.05, 1.0, 1.0, 1.0, 0.02});  // an arm target that still streams is not a new one
   CHECK(board.told() == held);
   for (int i = 0; i < 12; ++i) board.write_arm({2.9, 1.0, 1.0, 1.0, 0.02});  // the controller goes on repeating its last command
@@ -157,10 +162,10 @@ SRF_TEST(e_stop_locks_the_motors_until_the_reset) {
   CHECK(board.reboot_arm({true, false, false, false, false}));
 }
 
-SRF_TEST(e_stop_without_an_arm_pose_sends_the_arm_nothing) {
+SRF_TEST(e_pause_without_an_arm_pose_sends_the_arm_nothing) {
   Board board;  // no M line yet: the pose reads 0
   board.write_arm({1.0, 1.0, 1.0, 1.0, 0.0});
-  board.set_e_stop(true);
+  board.set_e_pause(true);
   board.write_arm({2.0, 2.0, 2.0, 2.0, 0.0});
   CHECK(board.told() == (Joints{1.0, 1.0, 1.0, 1.0, 0.0}));
 }
@@ -436,12 +441,12 @@ SRF_TEST(e_stop_no_press_slips_in_between_the_check_and_the_reset) {
 }
 
 // Without torque the arm falls and the robot rolls
-SRF_TEST(e_stop_refuses_to_switch_the_torque_off) {
+SRF_TEST(e_pause_refuses_to_switch_the_torque_off) {
   srf_engine::Context context;
   Board board;
   opencr_srf::EStopNode e_stop(context, board);
   opencr_srf::TorqueNode torque(context, board);
-  board.set_e_stop(true);
+  board.set_e_pause(true);
   for (const char* service : {"arm/set_torque", "wheel/set_torque"}) {
     const auto answer = context.services().call<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse>(service, {false});
     CHECK(!answer.success && answer.message == opencr_srf::TORQUE_REFUSED);
@@ -458,9 +463,82 @@ SRF_TEST(e_stop_refuses_to_switch_the_torque_off) {
   CHECK(board.set_arm_torque(true));
   board.torque = {0, 0, 0, 0, 0};
   CHECK(board.set_arm_torque(true) && board.set_wheel_torque(true));
-  board.set_e_stop(false);
+  board.set_e_pause(false);
   CHECK(board.set_arm_torque(false) && board.set_wheel_torque(false) && board.set_arm_torque_joints({0, -1, -1, -1, -1}));
   CHECK_EQ(std::string("J-11-- A1 W1 A0 W0 J0---- "), board.torque_lines);
+  context.shutdown();
+}
+
+SRF_TEST(e_stop_lets_everything_go_and_the_reset_gives_it_back) {
+  srf_engine::Context context;
+  Board board;
+  opencr_srf::EStopNode e_stop(context, board);
+  opencr_srf::TorqueNode torque(context, board);
+  board.arm.present = true;
+  board.write(forward(0.2));
+  board.write_arm({1.0, 1.0, 1.0, 1.0, -0.01});
+  CHECK(call(context, "hardware/e_stop_trigger").success);
+  CHECK(board.speed.load() == 0.0);
+  CHECK_EQ(std::string("W0 A0 "), board.torque_lines);
+  for (const char* service : {"arm/set_torque", "wheel/set_torque"}) {
+    const auto on = context.services().call<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse>(service, {true});
+    CHECK(!on.success && on.message == opencr_srf::TORQUE_REFUSED);
+  }
+  CHECK(!board.set_arm_torque_joints({-1, 1, -1, -1, -1}) && !board.reboot_arm({true, true, true, true, true}));
+  for (int i = 0; i < 20; ++i) board.write(forward(0.2)), board.write_arm({2.0 + i * 0.1, 1.0, 1.0, 1.0, 0.0});
+  CHECK(board.speed.load() == 0.0 && board.told()[0] == 1.0);
+  CHECK_EQ(std::string("W0 A0 "), board.torque_lines);  // not at every write
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(550));  // but again every 0.5 s: a motor may have missed it, a board that was plugged in again has its torque on
+  board.write(forward(0.2)), board.write(forward(0.2));
+  CHECK_EQ(std::string("W0 A0 W0 A0 "), board.torque_lines);
+
+  board.torque_lines.clear();
+  CHECK(reset(context).success);
+  CHECK_EQ(std::string("W1 A1 "), board.torque_lines);
+  board.write(forward(0.2)), board.write_arm({3.9, 1.0, 1.0, 1.0, 0.0});  // what still streams moves nothing
+  CHECK(board.speed.load() == 0.0 && board.told()[0] == 1.0);
+  context.shutdown();
+}
+
+// A leader arm that a person holds, a wheel that is pushed by hand: what had no torque does not get it from the reset
+SRF_TEST(e_stop_reset_leaves_off_what_was_off) {
+  Board board;
+  board.arm.present = true;
+  board.torque = {0, 0, 1, 1, 1}, board.wheels = 0;
+  board.set_e_stop(true);
+  CHECK(board.set_arm_torque_joints({-1, -1, 0, -1, -1}));  // switched off while it is on: stays off
+  board.torque_lines.clear();
+  board.set_e_stop(false);
+  CHECK_EQ(std::string("J---11 "), board.torque_lines);
+  board.set_e_stop(true);
+  CHECK(board.set_arm_torque(false) && board.set_wheel_torque(false));
+  board.torque_lines.clear();
+  board.set_e_stop(false);
+  CHECK_EQ(std::string(), board.torque_lines);
+}
+
+SRF_TEST(e_stop_goes_before_the_e_pause) {
+  srf_engine::Context context;
+  Board board;
+  opencr_srf::EStopNode e_stop(context, board);
+  board.arm.present = true;
+  board.arm.position = {0.1, 0.2, 0.3, 0.4, 0.012};
+  CHECK(call(context, "hardware/e_pause_trigger").message == "E-PAUSE is on");
+  CHECK(board.told()[0] == 0.1 && board.torque_lines.empty());
+  CHECK(call(context, "hardware/e_stop_trigger").success);
+  CHECK_EQ(std::string("W0 A0 "), board.torque_lines);
+  board.arm.position = {0.5, 0.6, 0.7, 0.8, 0.0};  // it has fallen
+  CHECK(reset(context).success && !board.e_stop() && board.e_pause());  // back in the E-PAUSE: holds where it is now
+  CHECK_EQ(std::string("W0 A0 W1 A1 "), board.torque_lines);
+  for (int i = 0; i < 20; ++i) board.write(forward(0.2)), board.write_arm({2.0, 1.0, 1.0, 1.0, 0.0});
+  CHECK(board.speed.load() == 0.0 && board.told()[0] == 0.5);
+  // the E-PAUSE is reset while the E-STOP is on: nothing gets its torque from that
+  CHECK(call(context, "hardware/e_stop_trigger").success);
+  board.torque_lines.clear();
+  const auto press = heard_press(context, "hardware/e_pause_press");
+  CHECK((context.services().call<String, TriggerResponse>("hardware/e_pause_reset", {press}).success));
+  CHECK(!board.e_pause() && board.e_stop() && board.torque_lines.empty());
   context.shutdown();
 }
 
@@ -471,7 +549,7 @@ SRF_TEST(e_stop_says_when_there_is_no_board) {
   opencr_srf::EStopNode e_stop(context, board);
   const auto answer = call(context, "hardware/e_stop_trigger");
   CHECK(!answer.success && answer.message == "E-STOP is on, but the OpenCR board is not connected");
-  CHECK(board.e_stop());
+  CHECK(!reset(context).success && board.e_stop());  // its torque could not come back
   context.shutdown();
 }
 

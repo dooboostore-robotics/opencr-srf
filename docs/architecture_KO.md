@@ -29,7 +29,7 @@ flowchart LR
 | 하드웨어 인터페이스 | `OpenCrControl` | srf-control 에 주는 관절 상태와 명령 |
 | 센서 | `OpenCrImu` | 가장 새 IMU 줄을 낸다 |
 | 토크 | `TorqueNode` | `set_torque` 서비스들과 20 Hz 의 토크 상태. 직접 만들어야 한다 |
-| E-STOP | `EStopNode` | E-STOP 서비스와 상태. 직접 만들어야 한다. 잠금 자체는 `OpenCrDevice` 에 있다 |
+| E-STOP · E-PAUSE | `EStopNode` | E-STOP (토크 없음) 과 E-PAUSE (토크를 쥔 채 멈춤) 의 서비스와 상태. 직접 만들어야 한다. 잠금 자체는 `OpenCrDevice` 에 있다 |
 | 인터페이스 | `OpenCrDevice` | 이들 모두가 말을 거는 상대 |
 | 장치 | `OpenCrSerial` | 시리얼 포트, 바퀴 속도, 팔 목표 유지, 다시 잇기 |
 | 줄 도움 함수 | `opencr_protocol.hpp` | 해석하고 만들기, `GyroBias`. 시리얼 포트가 없어 따로 시험한다 |

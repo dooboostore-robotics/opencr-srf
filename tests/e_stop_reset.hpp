@@ -9,10 +9,10 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
 
-inline std::string heard_press(srf_engine::Context& context) {
+inline std::string heard_press(srf_engine::Context& context, const char* topic = "hardware/e_stop_press") {
   struct Heard { std::mutex mutex; bool any = false; std::string press; };
   auto heard = std::make_shared<Heard>();  // a callback may still run after cancel()
-  auto ear = context.topics().subscribe<srf_engine::msgs::String>("hardware/e_stop_press", [heard](const srf_engine::msgs::String& press) {
+  auto ear = context.topics().subscribe<srf_engine::msgs::String>(topic, [heard](const srf_engine::msgs::String& press) {
     std::lock_guard<std::mutex> lock(heard->mutex);
     heard->any = true, heard->press = press.data;
   }, srf_engine::QOS_LATCHED);

@@ -90,9 +90,14 @@ After a reopened link the state is therefore unknown until torque is sent again.
 | `imu` | `Imu` | `imu_link` | as fast as the board sends it (~20 Hz) |
 | `diagnostics` | `DiagnosticArray` | — | 1 Hz: the board's health, see [below](#use-it-in-your-srf-project) |
 
-## E-STOP
+## E-STOP and E-PAUSE
 
-One button for the whole robot. A person presses it when the robot is about to do harm; nothing else engages it, and a robot always starts with it off. `opencr_srf::EStopNode(context, device)` (`opencr_srf/nodes/e_stop_node.hpp`) offers it; create it next to `OpenCrNode`. The [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers have the button in the window that chooses the apps.
+Two buttons for the whole robot. A person presses one; nothing else engages it, and a robot always starts with both off.
+
+- **E-STOP**: the robot is about to do harm. **All torque goes**: the arm falls, the gripper lets go of what it holds, and the wheels roll freely.
+- **E-PAUSE**: the robot stops where it is and **keeps its torque**.
+
+`opencr_srf::EStopNode(context, device)` (`opencr_srf/nodes/e_stop_node.hpp`) offers both; create it next to `OpenCrNode`. The [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewers have the buttons in the window that chooses the apps. The E-PAUSE has the same four names with `e_pause` instead of `e_stop`: `hardware/e_pause_trigger`, `hardware/e_pause_reset`, `hardware/e_pause_press`, `hardware/e_pause`.
 
 | Name | Type | What it does |
 |---|---|---|
@@ -101,17 +106,24 @@ One button for the whole robot. A person presses it when the robot is about to d
 | `hardware/e_stop_press` | `std_msgs/String`, latched, every 0.5 s | The name of the last press. Every press gets a new one, also while the E-STOP is on, and none comes back after a restart of the app |
 | `hardware/e_stop` | `std_msgs/Bool`, latched, every 0.5 s | Tells the state. Publishing it changes nothing, so a played recording or another robot cannot press or reset it |
 
-| While it is on | |
-|---|---|
-| Wheels | speed 0, whatever is commanded |
-| Arm | holds the pose it had at the press; the torque stays on |
-| Gripper | keeps its grip |
-| Action goals of this app | canceled, also those sent meanwhile; `trajectory_execution_event` `"stop"` goes to this app only, for missions and pilots |
-| Motor reboot (`reboot_arm`) | refused: a rebooted joint moves back by itself |
-| Torque off (`arm/set_torque`, `wheel/set_torque`, single joints) | refused, and the answer says why: without torque the arm falls and the wheels roll |
-| Torque on | reaches only the arm joints that are off. A joint that is on is left alone, or the gripper would lose its grip. When the state is unknown (after a start or a reconnect) it is refused: reset first |
+| While it is on | E-STOP | E-PAUSE |
+|---|---|---|
+| Wheels | no torque: a robot that drives rolls out, and it rolls on a slope | speed 0, held |
+| Arm | no torque: **it falls** | holds the pose it had at the press |
+| Gripper | no torque: lets go | keeps its grip |
+| Action goals of this app | canceled, also those sent meanwhile; `trajectory_execution_event` `"stop"` goes to this app only, for missions and pilots | the same |
+| Motor reboot (`reboot_arm`) | refused: a rebooted joint gets its torque | refused: it moves back by itself |
+| Torque off (`arm/set_torque`, `wheel/set_torque`, single joints) | taken: it stays off after the reset | refused: the arm would fall and the wheels roll |
+| Torque on | refused | reaches only the arm joints that are off. A joint that is on is left alone, or the gripper would lose its grip. When the state is unknown (after a start or a reconnect) it is refused |
+| The board is plugged in again | the torque goes at once | the arm holds the pose of the press |
 
-**A person is caught in the arm:** reset the E-STOP, then switch the arm torque off, or use the power switch of the board at once. Both let the arm fall, so hold it.
+**The reset of the E-STOP switches the torque on again**, at the pose the robot has then, not at the old target. What had no torque at the press (an arm that a person guides) stays without. Without a connected board the reset is refused, because the torque could not come back.
+
+Both may be on. Then the E-STOP decides, and after its reset the robot is in the E-PAUSE, holding the pose it has then.
+
+**A person is caught in the arm:** press the E-STOP. The arm falls, so hold it.
+
+**Commands that stop coming are not a stop:** the wheels stop and the arm keeps its torque and its pose.
 
 After the reset nothing goes on by itself: goals are gone, and what is still commanded from before the reset moves nothing. The wheels first need one zero command: let go of the stick for about a second and push it again (a canceled drive ends with a zero, the controller writes one 0.5 s after the last `cmd_vel`, and a velocity smoother needs up to 0.5 s to come down to it). The arm takes a target that changes after 0.5 s without a change. While a canceled goal has not ended yet the reset is refused at once and names it: reset again when it has ended.
 
@@ -121,9 +133,9 @@ A reset that was sent before the last press (a slow link, another screen) is ref
 
 The press does not wait for other services of the app, such as a map save.
 
-The lock is in `OpenCrDevice`, under every node: `write`, `write_arm`, `reboot_arm` and the three `set_*_torque` functions pass it before the board (`send_wheels`, `send_arm`, …). A device of your own implements the `send_*` functions. `tests/test_e_stop.cpp` fails when a function that reaches the board is added without a decision about the E-STOP.
+The lock is in `OpenCrDevice`, under every node: `write`, `write_arm`, `reboot_arm` and the three `set_*_torque` functions pass it before the board (`send_wheels`, `send_arm`, …). A device of your own implements the `send_*` functions. `tests/test_e_stop.cpp` fails when a function that reaches the board is added without a decision about the two stops.
 
-**It is software.** It needs the app and the USB link to work, and it is off again after a restart of the app. When the robot does not answer, use the power switch of the board. Without commands the firmware stops the wheels after 0.5 s and lets the arm hold its present pose after 1.5 s.
+**It is software.** It needs the app and the USB link to work, and it is off again after a restart of the app. The board keeps what it was told: when the app restarts during an E-STOP, the wheels and the arm stay without torque until you press the E-STOP and reset it once. So an app must not switch the torque on when it starts: the board does that itself when it is switched on. When the robot does not answer, use the power switch of the board. Without commands the firmware stops the wheels after 0.5 s and lets the arm hold its present pose after 1.5 s.
 
 ## Getting started
 

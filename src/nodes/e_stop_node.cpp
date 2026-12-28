@@ -34,8 +34,10 @@ std::string caller() {
 
 EStopNode::EStopNode(srf_engine::Context& context, OpenCrDevice& device, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)), device_(device) {
-  create_service<TriggerRequest, TriggerResponse>(E_STOP_TRIGGER_SERVICE_NAME, [this](const TriggerRequest&) { return trigger(); }, srf_engine::ServiceIntrospection::Contents, srf_engine::CallbackGroup::Reentrant);  // at once, whatever other service is busy
-  create_service<String, TriggerResponse>(E_STOP_RESET_SERVICE_NAME, [this](const String& press) { return reset(press.data); }, srf_engine::ServiceIntrospection::Contents, srf_engine::CallbackGroup::Reentrant);
+  for (Stop& stop : stops_) {
+    create_service<TriggerRequest, TriggerResponse>(stop.trigger, [this, &stop](const TriggerRequest&) { return trigger(stop); }, srf_engine::ServiceIntrospection::Contents, srf_engine::CallbackGroup::Reentrant);  // at once, whatever other service is busy
+    create_service<String, TriggerResponse>(stop.reset, [this, &stop](const String& press) { return reset(stop, press.data); }, srf_engine::ServiceIntrospection::Contents, srf_engine::CallbackGroup::Reentrant);
+  }
   // What comes in for the controllers, not what they write: they repeat their last target forever. Heard on no line of the node: that one waits for goals that end
   const auto arrived = [commands = commands_](const std::string& topic) {
     std::lock_guard<std::mutex> lock(commands->mutex);
@@ -52,46 +54,47 @@ EStopNode::EStopNode(srf_engine::Context& context, OpenCrDevice& device, std::st
     }, srf_engine::QOS_COMMAND, srf_engine::CallbackGroup::Reentrant);
   create_timer(0.5, [this] { publish_state(); });
   create_timer(0.1, [this] {  // not in trigger(): a goal that is slow to cancel must not hold up the next press
-    if (device_.e_stop() && ticks_++ % 5 == 0) (void)end_everything();  // every 0.5 s: also a goal or a mission started meanwhile
+    if ((device_.e_stop() || device_.e_pause()) && ticks_++ % 5 == 0) (void)end_everything();  // every 0.5 s: also a goal or a mission started meanwhile
   });  // on the node's own line: shutdown() waits for it. A Reentrant callback would outlive the node
   publish_state();
 }
 
 EStopNode::~EStopNode() { shutdown(); }
 
-TriggerResponse EStopNode::trigger() {
+TriggerResponse EStopNode::trigger(Stop& stop) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    device_.set_e_stop(true);  // first the motors, then the rest
-    press_ = srf_engine::net::app_tag("", context().id(), 16).substr(1) + "-" + std::to_string(++presses_);  // the id of this run of the app: a press of an earlier run never matches
+    (device_.*stop.set)(true);  // first the motors, then the rest
+    stop.press = srf_engine::net::app_tag("", context().id(), 16).substr(1) + "-" + std::to_string(++stop.presses);  // the id of this run of the app: a press of an earlier run never matches
   }
-  logger().warn("E-STOP pressed by %s", caller().c_str());
+  logger().warn("%s pressed by %s", stop.title.c_str(), caller().c_str());
   ticks_ = 0;
   publish_state();
-  if (!device_.is_connected()) return {false, "E-STOP is on, but the OpenCR board is not connected"};
-  return {true, "E-STOP is on"};
+  if (!device_.is_connected()) return {false, stop.title + " is on, but the OpenCR board is not connected"};
+  return {true, stop.title + " is on"};
 }
 
-TriggerResponse EStopNode::reset(const std::string& press) {
-  const auto refusal = [&]() -> const char* {  // mutex_
-    return press == press_ ? nullptr : press.empty() ? "say which press to reset: hardware/e_stop_press tells it" : "E-STOP was pressed again";
+TriggerResponse EStopNode::reset(Stop& stop, const std::string& press) {
+  const auto refusal = [&]() -> std::string {  // mutex_
+    return press == stop.press ? "" : press.empty() ? std::string("say which press to reset: ") + stop.press_topic + " tells it" : stop.title + " was pressed again";
   };
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!device_.e_stop()) return {true, "E-STOP is already off"};
-    if (const char* why = refusal()) return {false, why};
+    if (!(device_.*stop.on)()) return {true, stop.title + " is already off"};
+    if (const auto why = refusal(); !why.empty()) return {false, why};
   }
+  if (!device_.is_connected()) return {false, stop.title + " is on, but the OpenCR board is not connected"};  // the torque could not come back
   // Both would go on after the reset
   if (const auto left = end_everything(); !left.empty()) return {false, "still ending: " + joined(left)};
   if (const auto topics = still_commanded(); !topics.empty()) return {false, "still commanded: " + joined(topics)};
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (const char* why = refusal()) return {false, why};  // under the lock of the press: none can come between this and the next line
-    device_.set_e_stop(false);
+    if (const auto why = refusal(); !why.empty()) return {false, why};  // under the lock of the press: none can come between this and the next line
+    (device_.*stop.set)(false);
   }
-  logger().warn("E-STOP reset by %s", caller().c_str());
+  logger().warn("%s reset by %s", stop.title.c_str(), caller().c_str());
   publish_state();
-  return {true, "E-STOP is off"};
+  return {true, stop.title + " is off"};
 }
 
 std::vector<std::string> EStopNode::still_commanded() {
@@ -114,7 +117,7 @@ std::vector<std::string> EStopNode::cancel_goals() {
     try {
       if (context().services().call<CancelGoalRequest, CancelGoalResponse>(service, CancelGoalRequest{}, here).canceled) left.push_back(service.substr(0, service.size() - kCancel.size()));
     } catch (const std::exception& error) {  // the server is just going away
-      logger().warn("E-STOP: %s: %s", service.c_str(), error.what());
+      logger().warn("stop: %s: %s", service.c_str(), error.what());
     }
   }
   return left;
@@ -127,13 +130,15 @@ std::vector<std::string> EStopNode::end_everything() {
 }
 
 void EStopNode::publish_state() {
-  String press;
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    press.data = press_;
+  for (Stop& stop : stops_) {
+    String press;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      press.data = stop.press;
+    }
+    publish(stop.press_topic, std::move(press), srf_engine::QOS_LATCHED);
+    publish(stop.topic, srf_engine::msgs::Bool{(device_.*stop.on)()}, srf_engine::QOS_LATCHED);
   }
-  publish(E_STOP_PRESS_TOPIC_NAME, std::move(press), srf_engine::QOS_LATCHED);
-  publish(E_STOP_TOPIC_NAME, srf_engine::msgs::Bool{device_.e_stop()}, srf_engine::QOS_LATCHED);
 }
 
 }  // namespace opencr_srf

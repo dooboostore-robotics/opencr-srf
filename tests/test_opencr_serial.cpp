@@ -452,8 +452,9 @@ SRF_TEST(opencr_serial_e_stop_stays_on_through_an_unplug) {
   }
 }
 
-// What the board hears while the E-STOP is on: C with 0, A with the pose of the press and an empty gripper field (the firmware keeps its goal), no AR
-SRF_TEST(opencr_serial_e_stop_on_the_wire) {
+// What the board hears while the E-PAUSE is on: C with 0, A with the pose of the press and an empty gripper field (the firmware keeps its goal), no AR.
+// The E-STOP: T,0 and AT,0 once, no A
+SRF_TEST(opencr_serial_stops_on_the_wire) {
   Cable cable;
   if (!cable.plug_in()) return;
   opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
@@ -472,7 +473,7 @@ SRF_TEST(opencr_serial_e_stop_on_the_wire) {
     return lines;
   };
   CHECK(run(1.0).find("A,1.00000,1.00000,1.00000,1.00000,0.00000\n") != std::string::npos);
-  opencr.set_e_stop(true);
+  opencr.set_e_pause(true);
   (void)read_available(cable.master, 50);
   opencr.reboot_arm_all();
   std::string lines = run(1.5);
@@ -488,7 +489,7 @@ SRF_TEST(opencr_serial_e_stop_on_the_wire) {
   CHECK(lines.find("AT") == std::string::npos);
   CHECK(lines.find("A,0.10000,0.20000,0.30000,0.40000,\n") != std::string::npos);
 
-  opencr.set_e_stop(false);
+  opencr.set_e_pause(false);
   lines = run(1.5);  // the controller goes on repeating the target it had
   CHECK(lines.find("A,1") == std::string::npos);
   CHECK(lines.find("C,3") == std::string::npos);  // and the speed it had
@@ -497,5 +498,17 @@ SRF_TEST(opencr_serial_e_stop_on_the_wire) {
   lines = run(0.7, 0.05);  // new commands
   CHECK(lines.find("C,1.5152,1.5152\n") != std::string::npos);
   CHECK(lines.find("A,0.70000,0.70000,0.70000,0.70000,\n") != std::string::npos);
+
+  opencr.set_e_stop(true);
+  lines = run(0.9);
+  const auto first = lines.find("T,0\nAT,0\n");
+  CHECK(first != std::string::npos);
+  lines.erase(0, first == std::string::npos ? 0 : first + 9);
+  CHECK(lines.find("T,0\nAT,0\n") != std::string::npos);  // again every 0.5 s: a motor may have missed the first
+  CHECK(lines.find("T,1") == std::string::npos && lines.find("A,") == std::string::npos && lines.find("C,3") == std::string::npos);
+  opencr.set_e_stop(false);
+  lines = run(0.9);
+  CHECK(lines.find("T,1\nAT,1\n") != std::string::npos);  // the firmware aims every joint at the place where it is
+  CHECK(lines.find("A,") == std::string::npos && lines.find("C,3") == std::string::npos);
   opencr.stop();
 }
