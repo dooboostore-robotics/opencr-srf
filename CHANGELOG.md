@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `EStopNode` no longer answers "E-STOP is off" when the hardware did not take the reset.
+
 ### Added
 
 - **Breaking:** the E-STOP takes all torque away (wheels, arm, gripper): the arm falls. Its reset gives the torque back at the pose of that moment, to what had it. With `1` (`EStop::HoldTorque`) it stops the robot and keeps the torque, as before. `hardware/e_stop_trigger` takes the number as a `std_msgs/String` (empty = `0`), and `hardware/e_stop_level` tells it. The peer protocol is the same, so build robots and viewers together: a viewer from before cannot press it (it says that there is no answer).

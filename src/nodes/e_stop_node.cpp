@@ -101,6 +101,7 @@ TriggerResponse EStopNode::reset(const std::string& press) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (const auto why = refusal(); !why.empty()) return {false, why};  // under the lock of the press: none can come between this and the next line
     device_.e_stop_reset();
+    if (device_.e_stop_level()) return {false, "E-STOP is on: the hardware did not take the reset"};
   }
   logger().warn("E-STOP reset by %s", caller().c_str());
   publish_state();
