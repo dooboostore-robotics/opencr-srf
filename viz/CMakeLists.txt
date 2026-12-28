@@ -27,7 +27,7 @@ if(TARGET srf_viz::web AND NOT TARGET opencr_srf_viz_web)
   target_include_directories(opencr_srf_viz_web PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/web ${CMAKE_CURRENT_SOURCE_DIR}/../include)  # opencr_srf/buzzer.hpp for the app's buzzer RPC
   target_link_libraries(opencr_srf_viz_web PUBLIC srf_viz::web)
   target_compile_definitions(opencr_srf_viz_web PRIVATE OPENCR_SRF_VIZ_WEB_WWW="${CMAKE_CURRENT_SOURCE_DIR}/../artifacts/viz/web")
-  srf_viz_web_library(opencr_srf_viz_web)  # web/*.ts → ../artifacts/viz/web/opencr_srf.js
+  srf_viz_web_library(opencr_srf_viz_web)  # web/front/*.ts → ../artifacts/viz/web/opencr_srf.js
 endif()
 
 if(TARGET srf_viz::tui AND TARGET opencr_srf_viz_core AND NOT TARGET opencr_srf_viz_tui)

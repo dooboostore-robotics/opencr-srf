@@ -6,7 +6,7 @@
 
 namespace opencr_srf::viz {
 
-// OpenCR panel for the web viewer: the browser module /opencr_srf.js (made from viz/web/index.ts; this repo's artifacts/viz/web, which
+// OpenCR panel for the web viewer: the browser module /opencr_srf.js (made from viz/web/front/index.ts; this repo's artifacts/viz/web, which
 // configure() adds to the gateway's static folders) shows the board's diagnostics status — level, message,
 // battery voltage, wheel temperatures/currents, last error, link counters, uptime — and a Beep button
 // (host.beep → the gateway's "buzzer" RPC, when the app offers it). diagnostics is forwarded by default.
