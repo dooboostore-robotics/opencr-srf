@@ -508,6 +508,67 @@ SRF_TEST(e_stop_stays_in_its_own_robot) {
   CHECK_EQ(0, stops_b.load());
 }
 
+// A slider, a stick or a "topic pub" that goes on while the E-STOP is on would move the robot again as soon as it is off
+SRF_TEST(e_stop_reset_is_refused_while_a_motion_is_commanded) {
+  srf_engine::Context context;
+  Board board;
+  opencr_srf::EStopNode e_stop(context, board);
+  srf_engine::msgs::JointState arm;
+  arm.name = {"joint1"}, arm.position = {0.5};
+  const auto send = [&](const std::string& topic, double speed = 0.2) {
+    if (topic == "arm_joint_command") context.topics().publish(topic, arm, srf_engine::QOS_COMMAND);
+    else context.topics().publish(topic, forward(speed), srf_engine::QOS_CMD_VEL);
+  };
+  for (const std::string topic : {"arm_joint_command", "cmd_vel", "cmd_vel_teleop"}) {
+    CHECK(call(context, "hardware/e_stop_trigger").success);
+    for (int i = 0; i < 3; ++i) {  // once a second, always the same
+      send(topic);
+      std::this_thread::sleep_for(950ms);
+      const auto refused = reset(context);
+      CHECK(!refused.success && board.e_stop());
+      CHECK_EQ("still commanded: " + topic, refused.message);
+    }
+    std::this_thread::sleep_for(1200ms);  // 2.15 s after the last one
+    CHECK(reset(context).success && !board.e_stop());
+  }
+  // A mux, a smoother or the end of a drive that goes on with 0 does not hold up the reset
+  CHECK(call(context, "hardware/e_stop_trigger").success);
+  std::atomic<bool> stop{false};
+  std::thread zeros([&] {
+    for (; !stop; std::this_thread::sleep_for(20ms)) send("cmd_vel", 0.0), send("cmd_vel_teleop", 0.0);
+  });
+  std::this_thread::sleep_for(300ms);
+  CHECK(reset(context).success && !board.e_stop());
+  stop = true;
+  zeros.join();
+  context.shutdown();
+}
+
+// The commands of one robot do not hold up the reset of the other, with a viewer between them that relays
+SRF_TEST(e_stop_reset_does_not_look_at_the_commands_of_another_robot) {
+  const auto options = [](const std::string& name) {
+    srf_engine::Context::Options o;
+    o.name = name, o.network.name = name, o.network.host = "127.0.0.1", o.network.port = 0, o.network.announce = false, o.network.security = false;
+    return o;
+  };
+  srf_engine::Context a(options("a")), b(options("b"));
+  auto between = options("viz");
+  between.network.add_server("127.0.0.1", a.peer_network()->port()), between.network.add_server("127.0.0.1", b.peer_network()->port());
+  srf_engine::Context viz(between);
+  Board board_a, board_b;
+  opencr_srf::EStopNode stop_a(a, board_a), stop_b(b, board_b);
+  CHECK(wait_for([&] { return viz.services().owners("hardware/e_stop_trigger").size() == 2; }));
+  for (const char* name : {"a", "b"}) CHECK(call(viz, "hardware/e_stop_trigger", srf_engine::net::app_named(name)).success);
+  std::atomic<bool> stop{false};
+  std::thread driven([&] {  // b: by its own nodes and by the viewer
+    for (; !stop; std::this_thread::sleep_for(20ms)) b.topics().publish("cmd_vel", forward(0.2), srf_engine::QOS_CMD_VEL), viz.topics().publish("cmd_vel_teleop", forward(0.2), srf_engine::QOS_CMD_VEL, srf_engine::net::app_named("b"));
+  });
+  CHECK(wait_for([&] { return reset(b).message == "still commanded: cmd_vel, cmd_vel_teleop"; }));
+  CHECK(reset(a).success && !board_a.e_stop() && board_b.e_stop());
+  stop = true;
+  driven.join();
+}
+
 // Fails when OpenCrDevice or OpenCrSerial gets a new function that sends something to the board: decide there whether the E-STOP must hold it back.
 // It moves a motor: public and not virtual, through e_stop_mutex_, then a protected send_*. It does not: add it here.
 SRF_TEST(e_stop_knows_every_way_to_the_board) {

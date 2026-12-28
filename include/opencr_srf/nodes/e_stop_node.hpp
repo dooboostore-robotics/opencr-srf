@@ -4,10 +4,13 @@
 //   Every press has a name of its own (hardware/e_stop_press, String, latched), and a reset says which press it is for: one that was sent before
 //   a later press, by a slow link or another screen, is refused, whenever it arrives
 //   hardware/e_stop (Bool, latched, every 0.5 s) only tells: a recording or another robot publishing it changes nothing
+//   A reset is refused while something still commands a motion ("still commanded: arm_joint_command"): it would move the robot as soon as the lock is off
 // The motors are locked in OpenCrDevice::set_e_stop. This node also ends what was going on (action goals, missions), so nothing goes on after the reset.
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -32,6 +35,7 @@ class EStopNode final : public srf_engine::Node {
   srf_engine::msgs::TriggerResponse reset(const std::string& press);
   std::vector<std::string> cancel_goals();  // every goal of this app. Returns the actions that still have one
   std::vector<std::string> end_everything();
+  std::vector<std::string> still_commanded();  // the topics that brought a command that moves something in the last kCommandedSec
   void publish_state();
 
   OpenCrDevice& device_;
@@ -39,6 +43,11 @@ class EStopNode final : public srf_engine::Node {
   std::uint64_t presses_ = 0;  // mutex_
   std::string press_;          // mutex_: the last press, "" before the first
   std::atomic<int> ticks_{0};
+  struct Commands {
+    std::mutex mutex;
+    std::map<std::string, std::chrono::steady_clock::time_point> last;  // by topic. A wheel command of 0 does not count
+  };
+  std::shared_ptr<Commands> commands_ = std::make_shared<Commands>();  // shared: a Reentrant callback may outlive the node
 };
 
 }  // namespace opencr_srf

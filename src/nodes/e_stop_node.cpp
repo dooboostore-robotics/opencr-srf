@@ -16,6 +16,16 @@ using srf_engine::msgs::TriggerRequest;
 using srf_engine::msgs::TriggerResponse;
 
 namespace {
+// A command that is repeated once a second ("topic pub" without a rate) must be seen as one that goes on, also when one comes late: two periods.
+// Something that repeats less often than every 2 s is not seen
+constexpr std::chrono::seconds kCommandedSec{2};
+
+std::string joined(const std::vector<std::string>& names) {
+  std::string out;
+  for (const auto& name : names) out += (out.empty() ? "" : ", ") + name;
+  return out;
+}
+
 std::string caller() {
   const auto origin = srf_engine::net::message_origin();
   return !origin.remote() ? "this app" : origin.name.empty() ? "an unnamed app" : origin.name;
@@ -26,6 +36,20 @@ EStopNode::EStopNode(srf_engine::Context& context, OpenCrDevice& device, std::st
     : Node(context, std::move(name), std::move(parameters)), device_(device) {
   create_service<TriggerRequest, TriggerResponse>(E_STOP_TRIGGER_SERVICE_NAME, [this](const TriggerRequest&) { return trigger(); }, srf_engine::ServiceIntrospection::Contents, srf_engine::CallbackGroup::Reentrant);  // at once, whatever other service is busy
   create_service<String, TriggerResponse>(E_STOP_RESET_SERVICE_NAME, [this](const String& press) { return reset(press.data); }, srf_engine::ServiceIntrospection::Contents, srf_engine::CallbackGroup::Reentrant);
+  // What comes in for the controllers, not what they write: they repeat their last target forever. Heard on no line of the node: that one waits for goals that end
+  const auto arrived = [commands = commands_](const std::string& topic) {
+    std::lock_guard<std::mutex> lock(commands->mutex);
+    commands->last[topic] = std::chrono::steady_clock::now();
+  };
+  // cmd_vel_teleop too: a collision monitor may turn a stick that is held into 0 on cmd_vel
+  for (const auto& topic : declare_parameter<std::vector<std::string>>("cmd_vel_topics", {"cmd_vel", "cmd_vel_teleop"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}).value())
+    subscribe<srf_engine::msgs::Twist>(topic, [arrived, topic](const srf_engine::msgs::Twist& command) {
+      if (command.linear.x != 0.0 || command.angular.z != 0.0) arrived(topic);
+    }, srf_engine::QOS_COMMAND, srf_engine::CallbackGroup::Reentrant);
+  for (const auto& topic : declare_parameter<std::vector<std::string>>("arm_command_topics", {"arm_joint_command"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}).value())
+    subscribe<srf_engine::msgs::JointState>(topic, [arrived, topic](const srf_engine::msgs::JointState& command) {
+      if (!command.position.empty()) arrived(topic);
+    }, srf_engine::QOS_COMMAND, srf_engine::CallbackGroup::Reentrant);
   create_timer(0.5, [this] { publish_state(); });
   create_timer(0.1, [this] {  // not in trigger(): a goal that is slow to cancel must not hold up the next press
     if (device_.e_stop() && ticks_++ % 5 == 0) (void)end_everything();  // every 0.5 s: also a goal or a mission started meanwhile
@@ -57,11 +81,9 @@ TriggerResponse EStopNode::reset(const std::string& press) {
     if (!device_.e_stop()) return {true, "E-STOP is already off"};
     if (const char* why = refusal()) return {false, why};
   }
-  if (const auto left = end_everything(); !left.empty()) {  // it would go on after the reset
-    std::string names;
-    for (const auto& name : left) names += (names.empty() ? "" : ", ") + name;
-    return {false, "still ending: " + names};
-  }
+  // Both would go on after the reset
+  if (const auto left = end_everything(); !left.empty()) return {false, "still ending: " + joined(left)};
+  if (const auto topics = still_commanded(); !topics.empty()) return {false, "still commanded: " + joined(topics)};
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (const char* why = refusal()) return {false, why};  // under the lock of the press: none can come between this and the next line
@@ -70,6 +92,15 @@ TriggerResponse EStopNode::reset(const std::string& press) {
   logger().warn("E-STOP reset by %s", caller().c_str());
   publish_state();
   return {true, "E-STOP is off"};
+}
+
+std::vector<std::string> EStopNode::still_commanded() {
+  std::vector<std::string> topics;
+  const auto now = std::chrono::steady_clock::now();
+  std::lock_guard<std::mutex> lock(commands_->mutex);
+  for (const auto& [topic, at] : commands_->last)
+    if (now - at < kCommandedSec) topics.push_back(topic);
+  return topics;
 }
 
 std::vector<std::string> EStopNode::cancel_goals() {
