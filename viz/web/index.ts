@@ -1,5 +1,5 @@
-import { say, t } from '../i18n.js';
-import { button, buttonRow, row, setLevel } from './util.js';
+import { say, t } from 'srf-viz/i18n';
+import { button, buttonRow, row, setLevel } from 'srf-viz/util';
 
 // OpenCR panel (opencr_srf): the board's diagnostics status from OpenCrNode — level, message, battery voltage,
 // wheel temperatures/currents, last error, link counters, uptime. Beep goes through host.beep (the gateway's
@@ -7,7 +7,13 @@ import { button, buttonRow, row, setLevel } from './util.js';
 const NAME = new URL(import.meta.url).searchParams.get('status') || 'OpenCR';
 const LEVELS = ['ok', 'warn', 'bad'];
 
-export function init(host) {
+type Diagnostics = SrfViz.Messages[10];
+type OpenCrHost = {
+  onTopic(name: 'diagnostics', callback: (message: Diagnostics) => void): () => void;
+  beep(frequency: string, duration: string): Promise<unknown>;
+} & SrfViz.Host;
+
+function opencr(host: OpenCrHost) {
   const body = host.addPanel('OpenCR');
   const status = row(body, t('opencr-srf.opencr.status'));
   const battery = row(body, t('opencr-srf.common.battery'));
@@ -20,7 +26,7 @@ export function init(host) {
 
   if (typeof host.beep === 'function') {
     const buzzerRow = buttonRow(body);
-    const numberField = (label, value, step) => {
+    const numberField = (label: SrfViz.Said, value: number, step: number) => {
       const field = document.createElement('input');
       field.type = 'number';
       field.step = String(step);
@@ -36,10 +42,10 @@ export function init(host) {
   }
 
   // 3S Li-ion, roughly 9.6 V (0 %) … 12.6 V (100 %). Sags under load, so a hint only.
-  const batteryPercent = (volts) => (Number.isFinite(volts) ? Math.max(0, Math.min(100, Math.round(((volts - 9.6) / 3.0) * 100))) : null);
-  const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : '-');
+  const batteryPercent = (volts: number) => (Number.isFinite(volts) ? Math.max(0, Math.min(100, Math.round(((volts - 9.6) / 3.0) * 100))) : null);
+  const fixed = (value: number, digits: number) => (Number.isFinite(value) ? value.toFixed(digits) : '-');
 
-  let latest = null;
+  let latest: Diagnostics['status'][number] | null = null;
   let at = 0;
   const show = () => {
     if (!latest || performance.now() - at > 3000) {
@@ -48,8 +54,8 @@ export function init(host) {
       return;
     }
     const values = new Map((latest.values || []).map((entry) => [entry.key, entry.value]));
-    const get = (key) => values.get(key) ?? '-';
-    const num = (key) => (values.has(key) ? Number(values.get(key)) : NaN);
+    const get = (key: string) => values.get(key) ?? '-';
+    const num = (key: string) => (values.has(key) ? Number(values.get(key)) : NaN);
     setLevel(status, latest.message || '-', LEVELS[Math.min(latest.level, 2)]);
     const volts = num('battery');
     const percent = batteryPercent(volts);
@@ -76,3 +82,5 @@ export function init(host) {
   setInterval(show, 1000);
   show();
 }
+
+export const plugins = { opencr };

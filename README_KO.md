@@ -255,7 +255,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 | 터미널 | `opencr_srf::viz_tui` (`viz/tui/opencr_plugin.hpp`) | `registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });` | `opencr` (메인 메뉴, 키 `c` → "OpenCR (보드 · 배터리)" 화면) |
 | 웹 | `opencr_srf::viz_web` (`viz/web/opencr_srf_web_plugin.hpp`) | `opencr_srf::viz::register_web_plugin(registry);` | `opencr` (panel "OpenCR") |
 
-각 `register_*_plugin` 은 상태 이름을 선택 인자로 받는다 — 노드의 `diagnostics_name` 이며 기본값은 `"OpenCR"` 이다. 웹 플러그인은 `srf_viz::web::VizWebPlugin` 이다: `configure()` 가 이 저장소의 `viz/web/www` (`plugins/opencr.js` 가 들어 있음)를 gateway 의 정적 폴더에 추가하고 `imu` 를 전달하므로, 앱에 JS 를 복사할 필요가 없다.
+각 `register_*_plugin` 은 상태 이름을 선택 인자로 받는다 — 노드의 `diagnostics_name` 이며 기본값은 `"OpenCR"` 이다. 웹 플러그인은 `srf_viz::web::VizWebPlugin` 이다: `configure()` 가 이 저장소의 `artifacts/viz/web` (`viz/web/index.ts` 로 지은 `opencr_srf.js` 가 들어 있음)를 gateway 의 정적 폴더에 추가하고 `imu` 를 전달하므로, 앱에 JS 를 복사할 필요가 없다.
 
 각 라이브러리는 해당 srf-viz target (`srf_viz::qt`, `srf_viz::tui`, `srf_viz::web`)이 있을 때만 빌드된다. 뷰어 앱은 srf-viz 빌드 안에서 빌드되는데 srf-viz 는 이 드라이버를 추가하지 않으므로, 앱 뷰어가 직접 `viz/` 를 추가한다 — 여러 번 추가해도 안전하다:
 
@@ -297,7 +297,7 @@ firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload s
 udev/                99-opencr.rules
 docs/                architecture.md  messages.md
 sim/                 srf-simulator 용 시뮬 OpenCR 과 부저 — "시뮬레이터" 참고
-viz/                 viewer plugins: core/ (공통) qt/ tui/ web/ tests/ (+ web/www/plugins/opencr.js) — see "Viewer plugins"
+viz/                 viewer plugins: core/ (공통) qt/ tui/ web/ tests/ — see "Viewer plugins"
 ```
 
 ## 라이선스

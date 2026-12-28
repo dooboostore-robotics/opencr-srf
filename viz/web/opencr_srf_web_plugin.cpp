@@ -12,7 +12,7 @@ namespace opencr_srf::viz {
 namespace {
 
 std::string module_path(const std::string& status_name) {
-  std::string module = "/plugins/opencr.js";
+  std::string module = "/opencr_srf.js";
   if (status_name == "OpenCR") return module;
   module += "?status=";
   for (const unsigned char c : status_name) {
