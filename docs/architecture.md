@@ -29,7 +29,7 @@ flowchart LR
 | hardware interface | `OpenCrControl` | Joint states and commands for srf-control |
 | sensor | `OpenCrImu` | Publishes the newest IMU line |
 | torque | `TorqueNode` | The `set_torque` services and the torque state at 20 Hz; create it yourself |
-| E-STOP, E-PAUSE | `EStopNode` | The services of the E-STOP (no torque) and the E-PAUSE (torque stays on), and their state; create it yourself. The lock itself is in `OpenCrDevice` |
+| E-STOP | `EStopNode` | Its services and state, for any `Hardware`: `0` takes the torque away, `1` keeps it; create it yourself. The lock itself is in `OpenCrDevice` |
 | interface | `OpenCrDevice` | What all of them talk to |
 | device | `OpenCrSerial` | Serial port, wheel speeds, holding the arm target, reconnecting |
 | line helpers | `opencr_protocol.hpp` | Parsing and formatting, `GyroBias`; no serial port, so they are tested alone |

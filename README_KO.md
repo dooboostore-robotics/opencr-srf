@@ -90,23 +90,29 @@ flowchart LR
 | `imu` | `Imu` | `imu_link` | 보드가 보내는 만큼 (~20 Hz) |
 | `diagnostics` | `DiagnosticArray` | — | 1 Hz: 보드 상태, [아래](#srf-프로젝트에서-사용하기) 참고 |
 
-## E-STOP 과 E-PAUSE
+## E-STOP
 
-로봇 전체에 듣는 단추 둘이다. 사람이 누른다. 다른 것은 이것을 걸지 않고, 로봇은 늘 둘 다 풀린 채로 켜진다.
+로봇 전체에 듣는 정지 하나다. 사람이 화면이나 따로 단 단추로 누른다. 로봇은 늘 풀린 채로 켜진다. 어디까지 멈출지는 숫자로 정한다:
 
-- **E-STOP**: 로봇이 사람이나 물건을 다치게 할 것 같을 때. **토크가 모두 풀린다**: 팔은 떨어지고, 그리퍼는 쥔 것을 놓고, 바퀴는 그냥 구른다.
-- **E-PAUSE**: 그 자리에서 멈춘다. **토크는 그대로다.**
+| 보내는 값 | 코드에서 (`srf_engine::hardware::EStop`) | 화면의 단추 | 하는 일 |
+|---|---|---|---|
+| `0` 또는 빈 값 | `ReleaseTorque` (기본) | **E-STOP** | **토크가 모두 풀린다**: 팔은 떨어지고, 그리퍼는 쥔 것을 놓고, 바퀴는 그냥 구른다 |
+| `1` | `HoldTorque` | **E-PAUSE** | 그 자리에서 멈춘다. **토크는 그대로다** |
 
-`opencr_srf::EStopNode(context, device)` (`opencr_srf/nodes/e_stop_node.hpp`) 를 `OpenCrNode` 옆에 만들면 둘 다 생긴다. [srf-viz](https://github.com/dooboostore-robotics/srf-viz) 화면의 App 고르는 창에 단추가 있다. E-PAUSE 의 이름 넷은 `e_stop` 자리에 `e_pause` 를 넣은 것이다: `hardware/e_pause_trigger` · `hardware/e_pause_reset` · `hardware/e_pause_press` · `hardware/e_pause`.
+다른 값은 모두 `0` 으로 친다. `1` 이 걸린 채 `0` 이 오면 `0` 으로 바뀐다. 거꾸로는 안 바뀐다: 토크가 돌아오지 않는다.
+
+`opencr_srf::EStopNode(context, device)` (`opencr_srf/nodes/e_stop_node.hpp`) 를 `OpenCrNode` 옆에 만들면 생긴다. `e_stop(level)` · `e_stop_reset()` · `e_stop_level()` 을 구현한 `srf_engine::hardware::Hardware` 면 무엇에나 쓸 수 있다: 모터를 어떻게 멈출지는 장치가 정한다. [srf-viz](https://github.com/dooboostore-robotics/srf-viz) 화면의 App 고르는 창에 단추가 있다.
 
 | 이름 | 타입 | 하는 일 |
 |---|---|---|
-| `hardware/e_stop_trigger` | `std_srvs/Trigger` | 누른다 |
+| `hardware/e_stop_trigger` | `std_msgs/String` (숫자) → `std_srvs/Trigger` 의 답 | 누르고, 걸렸는지 답한다 |
+| `hardware/e_stop_signal` | `std_msgs/String` (숫자) | 이것도 누른다. 보내기만 하는 단추나 노드를 위한 것이다. 답이 없으니 `hardware/e_stop` 을 본다. 토픽은 한 로봇에게 보내지 않으면 붙어 있는 로봇 모두에게 가고, 이 토픽이 든 녹화를 재생해도 걸린다 |
 | `hardware/e_stop_reset` | `std_msgs/String` → `std_srvs/Trigger` 의 답 | 요청에 적힌 누름을 푼다 (`hardware/e_stop_press` 가 알린 것). 다른 누름이면 거절한다 |
 | `hardware/e_stop_press` | `std_msgs/String`, latched, 0.5 초마다 | 마지막 누름의 이름. 걸린 채 또 눌러도 새 이름이 되고, 앱이 다시 켜진 뒤에도 옛 이름은 다시 나오지 않는다 |
-| `hardware/e_stop` | `std_msgs/Bool`, latched, 0.5 초마다 | 상태를 알리기만 한다. 이 토픽을 내도 아무것도 바뀌지 않아, 재생한 녹화나 다른 로봇이 걸거나 풀 수 없다 |
+| `hardware/e_stop` | `std_msgs/Bool`, latched, 0.5 초마다 | 걸렸는지 알리기만 한다. 이 토픽을 내도 아무것도 바뀌지 않는다 |
+| `hardware/e_stop_level` | `std_msgs/String`, latched, 0.5 초마다 | 숫자를 알리기만 한다: `0` · `1`, 풀려 있으면 빈 글. 이 토픽을 내도 아무것도 바뀌지 않는다 |
 
-| 걸린 동안 | E-STOP | E-PAUSE |
+| 걸린 동안 | `0` (E-STOP) | `1` (E-PAUSE) |
 |---|---|---|
 | 바퀴 | 토크 없음: 달리던 로봇은 더 굴러가고, 비탈에서는 구른다 | 속도 0 으로 버틴다 |
 | 팔 | 토크 없음: **떨어진다** | 누른 순간의 자세로 버틴다 |
@@ -117,9 +123,7 @@ flowchart LR
 | 토크 켜기 | 거절한다 | 꺼져 있는 팔 관절에만 간다. 켜져 있는 관절은 그대로 둔다: 다시 켜면 그리퍼가 쥔 힘을 잃는다. 켜졌는지 모를 때 (켠 직후, 다시 붙은 뒤) 는 거절한다 |
 | 보드가 다시 붙음 | 바로 토크를 푼다 | 누른 순간의 자세로 버틴다 |
 
-**E-STOP 을 풀면 토크가 다시 켜진다.** 옛 목표가 아니라 그때의 자세를 잡는다. 누를 때 토크가 없던 것 (사람이 손으로 끌던 팔) 은 없는 채로 둔다. 보드가 안 붙어 있으면 토크를 돌려줄 수 없으므로 풀기를 거절한다.
-
-둘 다 걸릴 수 있다. 그때는 E-STOP 대로 하고, E-STOP 을 풀면 E-PAUSE 로 돌아가 그때의 자세로 버틴다.
+**`0` 을 풀면 토크가 다시 켜진다.** 옛 목표가 아니라 그때의 자세를 잡는다. 누를 때 토크가 없던 것 (사람이 손으로 끌던 팔) 은 없는 채로 둔다. 보드가 안 붙어 있으면 토크를 돌려줄 수 없으므로 풀기를 거절한다.
 
 **사람이 팔에 끼었을 때:** E-STOP 을 누른다. 팔이 떨어지니 잡고 한다.
 
@@ -133,7 +137,7 @@ flowchart LR
 
 누르기는 지도 저장 같은 이 App 의 다른 서비스를 기다리지 않는다.
 
-잠금은 모든 노드의 아래, `OpenCrDevice` 에 있다. `write` · `write_arm` · `reboot_arm` 과 `set_*_torque` 셋이 이것을 지나야 보드로 간다 (`send_wheels` · `send_arm` · …). 직접 만든 장치는 `send_*` 를 구현한다. 보드로 가는 함수를 더하면서 두 정지에서 어떻게 할지 정하지 않으면 `tests/test_e_stop.cpp` 가 떨어진다.
+잠금은 모든 노드의 아래, `OpenCrDevice` 에 있다. `write` · `write_arm` · `reboot_arm` 과 `set_*_torque` 셋이 이것을 지나야 보드로 간다 (`send_wheels` · `send_arm` · …). 직접 만든 장치는 `send_*` 를 구현한다. 보드로 가는 함수를 더하면서 E-STOP 이 걸렸을 때 어떻게 할지 정하지 않으면 `tests/test_e_stop.cpp` 가 떨어진다.
 
 **소프트웨어다.** 앱과 USB 가 살아 있어야 하고, 앱을 다시 켜면 풀려 있다. 보드는 들은 대로 있다: E-STOP 이 걸린 채 앱이 다시 켜지면, E-STOP 을 한 번 눌렀다 풀 때까지 바퀴와 팔에 토크가 없다. 그래서 앱은 켜질 때 토크를 켜면 안 된다: 보드가 켜질 때 스스로 켠다. 로봇이 답하지 않으면 보드의 전원 스위치로 끈다. 명령이 끊기면 펌웨어가 0.5 초 뒤 바퀴를 세우고, 1.5 초 뒤 팔이 지금 자세를 지키게 한다.
 

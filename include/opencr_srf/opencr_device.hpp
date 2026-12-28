@@ -38,27 +38,26 @@ struct BoardStatus {
 };
 
 // The answer of the services that switch the torque when a stop forbids it (the viewers translate it)
-inline constexpr const char* TORQUE_REFUSED = "Not while the E-STOP or the E-PAUSE is on: reset it first";
+inline constexpr const char* TORQUE_REFUSED = "Not while the E-STOP is on: reset it first";
 
 // Device interface shared by the real OpenCrSerial and the simulator OpenCR.
-// Everything that moves a motor or lets one go (write, write_arm, reboot_arm, set_*_torque) passes the lock of the E-STOP and the E-PAUSE here and only then reaches the board (the send_* functions).
+// Everything that moves a motor or lets one go (write, write_arm, reboot_arm, set_*_torque) passes the lock of the E-STOP here and only then reaches the board (the send_* functions).
 // A new function that moves a motor goes the same way: public here, send_* below (tests/test_e_stop.cpp fails otherwise).
 class OpenCrDevice : public srf_engine::hardware::Hardware {
  public:
   void write(const srf_engine::msgs::Twist& command);
   void write_arm(const std::array<double, 5>& position);  // NaN = hold that joint
-  bool reboot_arm(const std::array<bool, 5>& joints);     // false: refused, a stop is on (a rebooted joint gets its torque and moves back by itself)
-  // E-STOP on: the wheels, the arm and the gripper lose their torque: the arm falls, the wheels roll freely. A board that is plugged in again loses it too.
-  // Off: what had torque at the press gets it back, at the pose it has then
-  void set_e_stop(bool on);
-  // E-PAUSE on: wheels 0, the arm holds the pose it has now and the gripper keeps its grip, whatever is written. The torque stays on. The E-STOP goes before it
-  void set_e_pause(bool on);
-  // After either: the wheels take commands after one zero command (also one written while it was on), the arm takes a target that changes after it had stayed the same for 0.5 s
-  [[nodiscard]] bool e_stop() const;
-  [[nodiscard]] bool e_pause() const;
+  bool reboot_arm(const std::array<bool, 5>& joints);     // false: refused, the E-STOP is on (a rebooted joint gets its torque and moves back by itself)
+  // ReleaseTorque: the wheels, the arm and the gripper lose their torque: the arm falls, the wheels roll freely. A board that is plugged in again loses it too.
+  //    The reset gives it back to what had it at the press, at the pose it has then
+  // HoldTorque: wheels 0, the arm holds the pose it has now and the gripper keeps its grip, whatever is written. The torque stays on
+  // After the reset the wheels take commands after one zero command (also one written while it was on), the arm takes a target that changes after it had stayed the same for 0.5 s
+  void e_stop(srf_engine::hardware::EStop level = srf_engine::hardware::EStop::ReleaseTorque) override;
+  void e_stop_reset() override;
+  [[nodiscard]] std::optional<srf_engine::hardware::EStop> e_stop_level() const override;
 
-  // false: refused. E-STOP: switching on; what is switched off stays off after the reset.
-  // E-PAUSE: switching off (the arm would fall, the robot would roll), or switching on an arm joint whose torque is unknown.
+  // false: refused. ReleaseTorque: switching on; what is switched off stays off after the reset.
+  // HoldTorque: switching off (the arm would fall, the robot would roll), or switching on an arm joint whose torque is unknown.
   // Switching on reaches only the arm joints that are off then: one that holds keeps its target
   bool set_arm_torque(bool enabled);
   bool set_arm_torque_joints(const std::array<int, 5>& on);  // per joint (joint1~4, gripper: 1 on, 0 off, -1 unchanged) — ignored by the sim
@@ -99,14 +98,14 @@ class OpenCrDevice : public srf_engine::hardware::Hardware {
   bool set_stopped_arm_torque(std::array<int, 5> on);
   void let_go();     // torque off, again every 0.5 s
   std::chrono::steady_clock::time_point let_go_at_{};
-  void hold();       // the E-PAUSE begins, or goes on after the E-STOP
+  void hold();       // HoldTorque begins
   void wait_for_new_arm_targets();
 
-  mutable std::mutex stop_mutex_;  // held while a command is sent, so none slips out after set_e_stop(true) or set_e_pause(true) returned
-  bool e_stop_ = false, e_pause_ = false;
-  std::array<bool, 5> arm_had_torque_{};  // at the press of the E-STOP: only these get it back
+  mutable std::mutex stop_mutex_;  // held while a command is sent, so none slips out after e_stop() returned
+  std::optional<srf_engine::hardware::EStop> e_stop_;      // the level, empty = off
+  std::array<bool, 5> arm_had_torque_{};  // at the press of ReleaseTorque: only these get it back
   bool wheels_had_torque_ = false;
-  std::array<double, 5> held_{};    // what the arm is told while the E-PAUSE is on
+  std::array<double, 5> held_{};    // what the arm is told while HoldTorque is on
   bool wheels_refused_ = false;     // from the press on, until a zero command: a stick that is held or a drive that still runs does not start the wheels at the reset. The controller writes 0 by itself 0.5 s after the last cmd_vel
   StaleArmCommand refused_{.quiet = 10};  // after the reset a joint waits for a target that changes after 0.5 s without a change (OpenCrControl writes every 50 ms)
 };

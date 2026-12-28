@@ -1,5 +1,5 @@
-// The E-STOP and the E-PAUSE: once pressed nothing moves a motor, whichever way the command comes; after the reset only new commands do.
-// The E-STOP takes all torque away, the E-PAUSE holds.
+// The E-STOP: once pressed nothing moves a motor, whichever way the command comes; after the reset only new commands do.
+// ReleaseTorque takes all torque away, HoldTorque holds.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -27,8 +27,8 @@
 #include "test_framework.hpp"
 
 using namespace std::chrono_literals;
+using srf_engine::hardware::EStop;
 using srf_engine::msgs::String;
-using srf_engine::msgs::TriggerRequest;
 using srf_engine::msgs::TriggerResponse;
 using srf_engine::msgs::Twist;
 
@@ -112,8 +112,8 @@ bool wait_for(const std::function<bool()>& done) {
   return false;
 }
 
-TriggerResponse call(srf_engine::Context& context, const char* service, const srf_engine::net::AppFilter& to = {}) {
-  return context.services().call<TriggerRequest, TriggerResponse>(service, TriggerRequest{}, to);
+TriggerResponse call(srf_engine::Context& context, const char* service, const srf_engine::net::AppFilter& to = {}, const std::string& level = "") {
+  return context.services().call<String, TriggerResponse>(service, String{level}, to);
 }
 
 std::string read_file(const std::string& name) {
@@ -124,18 +124,18 @@ std::string read_file(const std::string& name) {
 }
 }  // namespace
 
-SRF_TEST(e_pause_holds_until_the_reset) {
+SRF_TEST(e_stop_hold_stays_until_the_reset) {
   Board board;
   board.arm.present = true;
   board.arm.position = {0.1, 0.2, 0.3, 0.4, 0.012};  // the fingers are stopped by an object: told to close further
   board.write(forward(0.2));
   board.write_arm({1.0, 1.0, 1.0, 1.0, -0.01});
-  board.set_e_pause(true);
+  board.e_stop(EStop::HoldTorque);
   const Joints held{0.1, 0.2, 0.3, 0.4, -0.01};  // the pose of the press, and the grip as it was
   CHECK(board.speed.load() == 0.0);
   CHECK(board.told() == held);
   board.arm.position = {0.15, 0.25, 0.35, 0.45, 0.012};
-  board.set_e_pause(true);  // pressed again
+  board.e_stop(EStop::HoldTorque);  // pressed again
   for (int i = 0; i < 20; ++i) {
     board.write(forward(0.2));
     board.write_arm({1.0 + i * 0.1, 1.0, 1.0, 1.0, 0.02});
@@ -145,7 +145,7 @@ SRF_TEST(e_pause_holds_until_the_reset) {
   }
   CHECK_EQ(0, board.reboots.load());
 
-  board.set_e_pause(false);
+  board.e_stop_reset();
   for (int i = 0; i < 40; ++i) board.write_arm({2.9 - i * 0.05, 1.0, 1.0, 1.0, 0.02});  // an arm target that still streams is not a new one
   CHECK(board.told() == held);
   for (int i = 0; i < 12; ++i) board.write_arm({2.9, 1.0, 1.0, 1.0, 0.02});  // the controller goes on repeating its last command
@@ -162,31 +162,31 @@ SRF_TEST(e_pause_holds_until_the_reset) {
   CHECK(board.reboot_arm({true, false, false, false, false}));
 }
 
-SRF_TEST(e_pause_without_an_arm_pose_sends_the_arm_nothing) {
+SRF_TEST(e_stop_hold_without_an_arm_pose_sends_the_arm_nothing) {
   Board board;  // no M line yet: the pose reads 0
   board.write_arm({1.0, 1.0, 1.0, 1.0, 0.0});
-  board.set_e_pause(true);
+  board.e_stop(EStop::HoldTorque);
   board.write_arm({2.0, 2.0, 2.0, 2.0, 0.0});
   CHECK(board.told() == (Joints{1.0, 1.0, 1.0, 1.0, 0.0}));
 }
 
-// Several threads write while the button is pressed: no command may slip out after set_e_stop(true) has returned
+// Several threads write while the button is pressed: no command may slip out after e_stop() has returned
 // A zero that came while it was on is enough: the first command of a new drive passes. A stick pushed again before the reset does not
 SRF_TEST(e_stop_reset_waits_for_one_zero_wheel_command) {
   Board board;
   board.write(forward(0.2));
-  board.set_e_stop(true);
+  board.e_stop();
   board.write(forward(0.2));
   board.write(forward(0.0));  // the canceled drive ends, or the controller has not heard a cmd_vel for 0.5 s
-  board.set_e_stop(false);
+  board.e_stop_reset();
   board.write(forward(0.1));
   CHECK_NEAR(0.1, board.speed.load(), 1e-9);
 
-  board.set_e_stop(true);
+  board.e_stop();
   board.write(forward(0.0));
   board.write(forward(0.1));
   CHECK(board.speed.load() == 0.0);
-  board.set_e_stop(false);
+  board.e_stop_reset();
   board.write(forward(0.12));
   CHECK(board.speed.load() == 0.0);
 }
@@ -201,9 +201,9 @@ SRF_TEST(e_stop_lets_no_command_slip_out) {
     });
   for (int i = 0; i < 200; ++i) {
     CHECK(wait_for([&] { return board.speed.load() > 0.0; }));
-    board.set_e_stop(true);
+    board.e_stop();
     for (int look = 0; look < 20; ++look) CHECK(board.speed.load() == 0.0);
-    board.set_e_stop(false);
+    board.e_stop_reset();
   }
   done = true;
   for (auto& writer : writers) writer.join();
@@ -230,7 +230,7 @@ SRF_TEST(e_stop_node_ends_goals_and_none_comes_back) {
   robot.subscribe<srf_engine::msgs::Bool>("hardware/e_stop", [&](const srf_engine::msgs::Bool& on) { told_on = on.data; }, srf_engine::QOS_LATCHED);
   srf_engine::ActionClient<String, String, String> client(context, "drive");
 
-  CHECK(!board.e_stop());  // a robot starts with the E-STOP off
+  CHECK(!board.e_stop_level());  // a robot starts with the E-STOP off
   auto first = client.send_goal(String{});
   CHECK(wait_for([&] { return board.speed.load() > 0.0; }));
   CHECK(call(context, "hardware/e_stop_trigger").success);
@@ -246,7 +246,7 @@ SRF_TEST(e_stop_node_ends_goals_and_none_comes_back) {
   board.write(Twist{});
   std::this_thread::sleep_for(700ms);
   CHECK(board.speed.load() == 0.0);
-  CHECK(!board.e_stop());
+  CHECK(!board.e_stop_level());
   auto fourth = client.send_goal(String{});  // a new goal of a person drives
   CHECK(wait_for([&] { return board.speed.load() > 0.0; }));
   context.shutdown();
@@ -259,11 +259,24 @@ SRF_TEST(e_stop_topic_does_not_press_or_reset) {
   srf_engine::Node replay(context, "replay");
   replay.publish("hardware/e_stop", srf_engine::msgs::Bool{true}, srf_engine::QOS_LATCHED);
   std::this_thread::sleep_for(100ms);
-  CHECK(!board.e_stop());
+  CHECK(!board.e_stop_level());
   CHECK(call(context, "hardware/e_stop_trigger").success);
   replay.publish("hardware/e_stop", srf_engine::msgs::Bool{false}, srf_engine::QOS_LATCHED);
   std::this_thread::sleep_for(100ms);
-  CHECK(board.e_stop());
+  CHECK(board.e_stop_level().has_value());
+  context.shutdown();
+}
+
+// A button or a node that only sends. Anything but "1" takes the torque away
+SRF_TEST(e_stop_signal_topic_presses) {
+  srf_engine::Context context;
+  Board board;
+  opencr_srf::EStopNode e_stop(context, board);
+  for (const auto& [sent, level] : std::vector<std::pair<std::string, EStop>>{{"1", EStop::HoldTorque}, {"", EStop::ReleaseTorque}, {"0", EStop::ReleaseTorque}, {"7", EStop::ReleaseTorque}, {"x", EStop::ReleaseTorque}}) {
+    context.topics().publish(opencr_srf::E_STOP_SIGNAL_TOPIC_NAME, String{sent}, srf_engine::QOS_DEFAULT);
+    CHECK(wait_for([&, level = level] { return board.e_stop_level() == level; }));
+    CHECK(wait_for([&] { return reset(context).success; }) && !board.e_stop_level());
+  }
   context.shutdown();
 }
 
@@ -282,7 +295,7 @@ SRF_TEST(e_stop_pressed_during_a_reset_stays_on) {
   press = true;
   // The 0.5 s timer may take the press: then it came before the reset and the reset is right to go through
   const auto answer = reset(context);
-  CHECK_EQ(!answer.success, board.e_stop());
+  CHECK_EQ(!answer.success, board.e_stop_level().has_value());
   CHECK(!answer.success);
   slow.destroy();
   context.shutdown();
@@ -326,18 +339,18 @@ SRF_TEST(e_stop_press_does_not_wait) {
   CHECK(wait_for([&] { return cancels == 2; }));  // the reset is stuck there too, and now a press comes
   double worst = 0.0;
   for (int i = 0; i < 10; ++i) {  // the first one ends the goals: the next ones come while that is stuck
-    board.set_e_stop(false);
+    board.e_stop_reset();
     const auto start = std::chrono::steady_clock::now();
     CHECK(call(viz, "hardware/e_stop_trigger").success);
     worst = std::max(worst, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
-    CHECK(board.e_stop());
+    CHECK(board.e_stop_level().has_value());
     std::this_thread::sleep_for(50ms);
   }
   std::printf("  press answered after %.1f ms at worst\n", worst * 1000.0);
   CHECK(worst < 0.1);
   go = true;
   busy.join(), stuck.join();
-  CHECK(!went_through && board.e_stop());
+  CHECK(!went_through && board.e_stop_level().has_value());
 }
 
 // The app ends while the node still cancels goals: the node waits for that, or it would run on in a node that is gone
@@ -377,7 +390,7 @@ SRF_TEST(e_stop_reset_waits_for_the_goals_to_end) {
   const auto refused = reset(context);
   CHECK(!refused.success);
   CHECK_EQ(std::string("still ending: drive"), refused.message);
-  CHECK(board.e_stop());
+  CHECK(board.e_stop_level().has_value());
   end = true;
   CHECK(wait_for([&] { return reset(context).success; }));
   context.shutdown();
@@ -393,11 +406,11 @@ SRF_TEST(e_stop_reset_is_for_one_press) {
   CHECK(call(context, "hardware/e_stop_trigger").success);
   const std::string second = heard_press(context);
   CHECK(!first.empty() && first != second);
-  CHECK(!reset(context, first).success && !reset(context, "").success && board.e_stop());
+  CHECK(!reset(context, first).success && !reset(context, "").success && board.e_stop_level().has_value());
   CHECK_EQ(std::string("E-STOP was pressed again"), reset(context, first).message);
-  CHECK(reset(context, second).success && !board.e_stop());
+  CHECK(reset(context, second).success && !board.e_stop_level());
   CHECK(call(context, "hardware/e_stop_trigger").success);
-  CHECK(!reset(context, second).success && board.e_stop());
+  CHECK(!reset(context, second).success && board.e_stop_level().has_value());
   context.shutdown();
 }
 
@@ -409,7 +422,7 @@ SRF_TEST(e_stop_reset_from_before_a_restart_does_not_count) {
     srf_engine::Context context;
     opencr_srf::EStopNode e_stop(context, board);
     CHECK(call(context, "hardware/e_stop_trigger").success);
-    if (restarted) CHECK(!reset(context, old).success && board.e_stop());
+    if (restarted) CHECK(!reset(context, old).success && board.e_stop_level().has_value());
     old = heard_press(context);
     context.shutdown();
   }
@@ -433,7 +446,7 @@ SRF_TEST(e_stop_no_press_slips_in_between_the_check_and_the_reset) {
     for (int k = 0; k < i % 40; ++k) std::this_thread::yield();
     (void)call(context, "hardware/e_stop_trigger");
     other.join();
-    off += board.e_stop() ? 0 : 1;
+    off += board.e_stop_level() ? 0 : 1;
   }
   std::printf("  %d of 2000 resets came first, ended off %d\n", went_through, off);
   CHECK_EQ(0, off);
@@ -441,12 +454,12 @@ SRF_TEST(e_stop_no_press_slips_in_between_the_check_and_the_reset) {
 }
 
 // Without torque the arm falls and the robot rolls
-SRF_TEST(e_pause_refuses_to_switch_the_torque_off) {
+SRF_TEST(e_stop_hold_refuses_to_switch_the_torque_off) {
   srf_engine::Context context;
   Board board;
   opencr_srf::EStopNode e_stop(context, board);
   opencr_srf::TorqueNode torque(context, board);
-  board.set_e_pause(true);
+  board.e_stop(EStop::HoldTorque);
   for (const char* service : {"arm/set_torque", "wheel/set_torque"}) {
     const auto answer = context.services().call<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse>(service, {false});
     CHECK(!answer.success && answer.message == opencr_srf::TORQUE_REFUSED);
@@ -463,7 +476,7 @@ SRF_TEST(e_pause_refuses_to_switch_the_torque_off) {
   CHECK(board.set_arm_torque(true));
   board.torque = {0, 0, 0, 0, 0};
   CHECK(board.set_arm_torque(true) && board.set_wheel_torque(true));
-  board.set_e_pause(false);
+  board.e_stop_reset();
   CHECK(board.set_arm_torque(false) && board.set_wheel_torque(false) && board.set_arm_torque_joints({0, -1, -1, -1, -1}));
   CHECK_EQ(std::string("J-11-- A1 W1 A0 W0 J0---- "), board.torque_lines);
   context.shutdown();
@@ -506,39 +519,48 @@ SRF_TEST(e_stop_reset_leaves_off_what_was_off) {
   Board board;
   board.arm.present = true;
   board.torque = {0, 0, 1, 1, 1}, board.wheels = 0;
-  board.set_e_stop(true);
+  board.e_stop();
   CHECK(board.set_arm_torque_joints({-1, -1, 0, -1, -1}));  // switched off while it is on: stays off
   board.torque_lines.clear();
-  board.set_e_stop(false);
+  board.e_stop_reset();
   CHECK_EQ(std::string("J---11 "), board.torque_lines);
-  board.set_e_stop(true);
+  board.e_stop();
   CHECK(board.set_arm_torque(false) && board.set_wheel_torque(false));
   board.torque_lines.clear();
-  board.set_e_stop(false);
+  board.e_stop_reset();
   CHECK_EQ(std::string(), board.torque_lines);
 }
 
-SRF_TEST(e_stop_goes_before_the_e_pause) {
+SRF_TEST(e_stop_release_goes_over_hold_and_not_back) {
   srf_engine::Context context;
   Board board;
   opencr_srf::EStopNode e_stop(context, board);
   board.arm.present = true;
   board.arm.position = {0.1, 0.2, 0.3, 0.4, 0.012};
-  CHECK(call(context, "hardware/e_pause_trigger").message == "E-PAUSE is on");
+  CHECK(call(context, "hardware/e_stop_trigger", {}, "1").success && board.e_stop_level() == EStop::HoldTorque);
   CHECK(board.told()[0] == 0.1 && board.torque_lines.empty());
-  CHECK(call(context, "hardware/e_stop_trigger").success);
+  CHECK(call(context, "hardware/e_stop_trigger").success && board.e_stop_level() == EStop::ReleaseTorque);
+  CHECK_EQ(std::string("W0 A0 "), board.torque_lines);
+  CHECK(call(context, "hardware/e_stop_trigger", {}, "1").success && board.e_stop_level() == EStop::ReleaseTorque);
   CHECK_EQ(std::string("W0 A0 "), board.torque_lines);
   board.arm.position = {0.5, 0.6, 0.7, 0.8, 0.0};  // it has fallen
-  CHECK(reset(context).success && !board.e_stop() && board.e_pause());  // back in the E-PAUSE: holds where it is now
+  CHECK(reset(context).success && !board.e_stop_level());
   CHECK_EQ(std::string("W0 A0 W1 A1 "), board.torque_lines);
-  for (int i = 0; i < 20; ++i) board.write(forward(0.2)), board.write_arm({2.0, 1.0, 1.0, 1.0, 0.0});
-  CHECK(board.speed.load() == 0.0 && board.told()[0] == 0.5);
-  // the E-PAUSE is reset while the E-STOP is on: nothing gets its torque from that
-  CHECK(call(context, "hardware/e_stop_trigger").success);
-  board.torque_lines.clear();
-  const auto press = heard_press(context, "hardware/e_pause_press");
-  CHECK((context.services().call<String, TriggerResponse>("hardware/e_pause_reset", {press}).success));
-  CHECK(!board.e_pause() && board.e_stop() && board.torque_lines.empty());
+  context.shutdown();
+}
+
+// A lidar has nothing to stop, and says so
+SRF_TEST(e_stop_of_a_device_without_one) {
+  struct Lidar final : srf_engine::hardware::Hardware {
+    void start() override {}
+    void stop() override {}
+    void connect() override {}
+    void disconnect() override {}
+    [[nodiscard]] bool is_connected() const override { return true; }
+  } lidar;
+  srf_engine::Context context;
+  opencr_srf::EStopNode e_stop(context, lidar);
+  CHECK(!call(context, "hardware/e_stop_trigger").success);
   context.shutdown();
 }
 
@@ -548,8 +570,8 @@ SRF_TEST(e_stop_says_when_there_is_no_board) {
   board.connected = false;
   opencr_srf::EStopNode e_stop(context, board);
   const auto answer = call(context, "hardware/e_stop_trigger");
-  CHECK(!answer.success && answer.message == "E-STOP is on, but the OpenCR board is not connected");
-  CHECK(!reset(context).success && board.e_stop());  // its torque could not come back
+  CHECK(!answer.success && answer.message == "E-STOP is on, but the board is not connected");
+  CHECK(!reset(context).success && board.e_stop_level().has_value());  // its torque could not come back
   context.shutdown();
 }
 
@@ -580,8 +602,8 @@ SRF_TEST(e_stop_stays_in_its_own_robot) {
   }));
   CHECK(call(viz, "hardware/e_stop_trigger", srf_engine::net::app_named("a")).success);
   std::this_thread::sleep_for(1200ms);
-  CHECK(board_a.e_stop());
-  CHECK(!board_b.e_stop());
+  CHECK(board_a.e_stop_level().has_value());
+  CHECK(!board_b.e_stop_level());
   CHECK_EQ(0, cancels_b.load());
   CHECK_EQ(0, stops_b.load());
 }
@@ -603,11 +625,11 @@ SRF_TEST(e_stop_reset_is_refused_while_a_motion_is_commanded) {
       send(topic);
       std::this_thread::sleep_for(950ms);
       const auto refused = reset(context);
-      CHECK(!refused.success && board.e_stop());
+      CHECK(!refused.success && board.e_stop_level().has_value());
       CHECK_EQ("still commanded: " + topic, refused.message);
     }
     std::this_thread::sleep_for(1200ms);  // 2.15 s after the last one
-    CHECK(reset(context).success && !board.e_stop());
+    CHECK(reset(context).success && !board.e_stop_level());
   }
   // A mux, a smoother or the end of a drive that goes on with 0 does not hold up the reset
   CHECK(call(context, "hardware/e_stop_trigger").success);
@@ -616,7 +638,7 @@ SRF_TEST(e_stop_reset_is_refused_while_a_motion_is_commanded) {
     for (; !stop; std::this_thread::sleep_for(20ms)) send("cmd_vel", 0.0), send("cmd_vel_teleop", 0.0);
   });
   std::this_thread::sleep_for(300ms);
-  CHECK(reset(context).success && !board.e_stop());
+  CHECK(reset(context).success && !board.e_stop_level());
   stop = true;
   zeros.join();
   context.shutdown();
@@ -641,8 +663,9 @@ SRF_TEST(e_stop_reset_does_not_look_at_the_commands_of_another_robot) {
   std::thread driven([&] {  // b: by its own nodes and by the viewer
     for (; !stop; std::this_thread::sleep_for(20ms)) b.topics().publish("cmd_vel", forward(0.2), srf_engine::QOS_CMD_VEL), viz.topics().publish("cmd_vel_teleop", forward(0.2), srf_engine::QOS_CMD_VEL, srf_engine::net::app_named("b"));
   });
+  std::this_thread::sleep_for(300ms);  // both have arrived
   CHECK(wait_for([&] { return reset(b).message == "still commanded: cmd_vel, cmd_vel_teleop"; }));
-  CHECK(reset(a).success && !board_a.e_stop() && board_b.e_stop());
+  CHECK(reset(a).success && !board_a.e_stop_level() && board_b.e_stop_level().has_value());
   stop = true;
   driven.join();
 }

@@ -23,7 +23,7 @@
 #include "test_framework.hpp"
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
-using srf_engine::msgs::String; using srf_engine::msgs::TriggerRequest; using srf_engine::msgs::TriggerResponse; using srf_engine::msgs::Twist;
+using srf_engine::msgs::String; using srf_engine::msgs::TriggerResponse; using srf_engine::msgs::Twist;
 namespace {
 using Joints = std::array<double, 5>;
 double since(Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); }
@@ -49,7 +49,7 @@ class Board final : public opencr_srf::OpenCrDevice {
  private: std::string port_ = "board";
 };
 Twist fwd(double v) { Twist t; t.linear.x = v; return t; }
-TriggerResponse call(srf_engine::Context& c, const char* s) { return c.services().call<TriggerRequest, TriggerResponse>(s, TriggerRequest{}); }
+TriggerResponse call(srf_engine::Context& c, const char* s) { return c.services().call<String, TriggerResponse>(s, String{}); }
 srf_engine::Context::Options opt(const std::string& n, int port) {
   srf_engine::Context::Options o; o.name = n, o.network.name = n, o.network.host = "127.0.0.1", o.network.port = static_cast<std::uint16_t>(port), o.network.announce = false, o.network.security = false; return o;
 }
@@ -71,20 +71,20 @@ SRF_TEST(break_press_waits_behind_a_slow_service) {
   CHECK(until([&] { return in.load(); }));
   const auto t = Clock::now(); std::string said = "ok";
   std::thread press([&] { try { (void)call(viewer, "hardware/e_stop_trigger"); } catch (const std::exception& e) { said = e.what(); } std::printf("  viewer heard after %.2f s: %s\n", since(t), said.c_str()); });
-  const bool soon = until([&] { return board.e_stop(); }, 0.5);
-  const bool ever = until([&] { return board.e_stop(); }, 12);
+  const bool soon = until([&] { return board.e_stop_level().has_value(); }, 0.5);
+  const bool ever = until([&] { return board.e_stop_level().has_value(); }, 12);
   std::printf("  stopped after %.2f s (ever %d)\n", since(t), ever);
   press.join(), busy.join();
   CHECK(soon);
 }
 SRF_TEST(break_trembling_stick_moves_after_reset) {
-  Board b; b.write(fwd(0.20)); b.set_e_stop(true); b.write(fwd(0.20)); b.set_e_stop(false); b.write(fwd(0.20)); CHECK(b.speed.load() == 0.0);
+  Board b; b.write(fwd(0.20)); b.e_stop(); b.write(fwd(0.20)); b.e_stop_reset(); b.write(fwd(0.20)); CHECK(b.speed.load() == 0.0);
   b.write(fwd(0.202)); std::printf("  wheels %.3f after a change of 0.002 m/s\n", b.speed.load()); CHECK(b.speed.load() == 0.0);
 }
 SRF_TEST(break_streamed_arm_target_jumps_after_reset) {
-  Board b; b.arm.present = true; b.arm.position = {0, 0, 0, 0, 0}; b.write_arm({0, 0, 0, 0, 0}); b.set_e_stop(true);
+  Board b; b.arm.present = true; b.arm.position = {0, 0, 0, 0, 0}; b.write_arm({0, 0, 0, 0, 0}); b.e_stop();
   for (int i = 0; i <= 100; ++i) b.write_arm({i * 0.015, 0, 0, 0, 0});
-  b.set_e_stop(false); b.write_arm({1.515, 0, 0, 0, 0}); std::printf("  joint1 told %.3f rad, held at 0\n", b.j1.load()); CHECK(b.j1.load() < 0.1);
+  b.e_stop_reset(); b.write_arm({1.515, 0, 0, 0, 0}); std::printf("  joint1 told %.3f rad, held at 0\n", b.j1.load()); CHECK(b.j1.load() < 0.1);
 }
 SRF_TEST(break_slow_cancel_goes_on_after_reset) {
   srf_engine::Context c; Board b; opencr_srf::EStopNode node(c, b); std::atomic<bool> done{false};
@@ -107,8 +107,8 @@ SRF_TEST(break_hammer) {
   std::this_thread::sleep_for(8s); stop = true; for (auto& x : t) x.join();
   int moved = 0, refused = 0, stuck = 0; std::string why;
   for (int i = 0; i < 300; ++i) {
-    (void)call(c, "hardware/e_stop_trigger"); b.write(fwd(0.1 + 0.01 * (i % 2))); if (b.speed.load() != 0.0 || !b.e_stop()) ++moved;
-    if (!until([&] { const auto r = reset(c); if (!r.success) ++refused, why = r.message; return r.success && !b.e_stop(); })) ++stuck;  // refused while goals of the threads above still end
+    (void)call(c, "hardware/e_stop_trigger"); b.write(fwd(0.1 + 0.01 * (i % 2))); if (b.speed.load() != 0.0 || !b.e_stop_level()) ++moved;
+    if (!until([&] { const auto r = reset(c); if (!r.success) ++refused, why = r.message; return r.success && !b.e_stop_level(); })) ++stuck;  // refused while goals of the threads above still end
   }
   std::printf("  %d calls, moved while pressed %d, resets refused %d (%s), never reset %d\n", calls.load(), moved, refused, why.c_str(), stuck); CHECK(calls > 100); CHECK_EQ(0, moved); CHECK_EQ(0, stuck); c.shutdown();
 }
@@ -126,16 +126,16 @@ SRF_TEST(break_cable_and_torque) {
   const auto drive = [&](double x, int n) { for (int i = 0; i < n; ++i) s.write(fwd(0.1)), s.write_arm({x, x, x, x, 0}), s.tick(), std::this_thread::sleep_for(20ms); };
   say("M,0.1,0,0,0.2,0,0,0.3,0,0,0.4,0,0,0.012,0,0\n"); CHECK(until([&] { return s.arm_status().present; })); drive(1.0, 20); (void)drain(m, 20);
   ::unlink(link.c_str()); ::close(sl); ::close(m); drive(1.0, 10); CHECK(until([&] { return !s.is_connected(); }));
-  s.set_e_stop(true); drive(1.2, 10); plug();
+  s.e_stop(); drive(1.2, 10); plug();
   CHECK(until([&] { return s.is_connected(); })); say("M,0.7,0,0,0.7,0,0,0.7,0,0,0.7,0,0,0.012,0,0\n"); drive(1.3, 40);
   std::string l = drain(m, 30); std::printf("  replugged: A lines %d, C moving %d\n", l.find("A,") != std::string::npos, l.find("C,3") != std::string::npos);
   CHECK(l.find("A,") == std::string::npos); CHECK(l.find("C,3") == std::string::npos);
   CHECK(l.find("AT,0") != std::string::npos); CHECK(l.starts_with("T,0\n") || l.find("\nT,0\n") != std::string::npos);  // pressed without the cable: the torque goes as soon as the board is back
   CHECK(s.arm_torque() == std::optional<bool>(false) && s.wheel_torque() == std::optional<bool>(false));
-  s.set_e_stop(false); l = drain(m, 60); std::printf("  reset: %s", l.c_str());
+  s.e_stop_reset(); l = drain(m, 60); std::printf("  reset: %s", l.c_str());
   CHECK(l.find("AT,1") != std::string::npos && l.find("T,1") != std::string::npos);
   for (int i = 0; i < 20000; ++i) s.buzzer(440, 10);  // the board reads nothing: the buffer is full
-  const auto t = Clock::now(); s.set_e_stop(true); std::printf("  full buffer: press took %.3f s, errors %llu\n", since(t), static_cast<unsigned long long>(s.error_count())); CHECK(since(t) < 1.0);
+  const auto t = Clock::now(); s.e_stop(); std::printf("  full buffer: press took %.3f s, errors %llu\n", since(t), static_cast<unsigned long long>(s.error_count())); CHECK(since(t) < 1.0);
   s.stop(); ::unlink(link.c_str()); ::close(m); ::close(sl);
 }
 
@@ -156,7 +156,7 @@ SRF_TEST(break2_press_while_many_services_are_busy) {
     for (int i = 0; i < 100; ++i) {
       board.write({}); board.write(fwd(0.2)); const auto s = Clock::now();
       try { if (!call(viewer, "hardware/e_stop_trigger").success) ++bad; } catch (const std::exception& e) { ++bad; std::printf("  %s\n", e.what()); }
-      worst = std::max(worst, since(s)); if (!board.e_stop() || board.speed.load() != 0) ++bad;
+      worst = std::max(worst, since(s)); if (!board.e_stop_level() || board.speed.load() != 0) ++bad;
       if (!until([&] { return reset(viewer).success; })) ++bad;
     }
     std::printf("  360 calls of 4 services waiting (%d in): 100 presses, worst %.3f s, bad %d\n", in.load(), worst, bad); go = true; for (auto& x : t) x.join();
@@ -176,7 +176,7 @@ SRF_TEST(break2_queued_reset_undoes_a_later_press) {
   const auto click = [&](const char* s, const char* n) { return std::thread([&, s, n] { const auto r = s == nullptr ? reset(viewer, first) : call(viewer, s); std::printf("  %.3f s %s: %d '%s'\n", since(t0), n, r.success, r.message.c_str()); }); };
   auto r1 = click(nullptr, "reset 1"); std::this_thread::sleep_for(150ms); auto r2 = click(nullptr, "reset 2"); std::this_thread::sleep_for(150ms);
   auto p = click("hardware/e_stop_trigger", "press (last)"); p.join(); r1.join(); r2.join();
-  std::printf("  after all: E-STOP %s\n", board.e_stop() ? "on" : "OFF"); CHECK(board.e_stop()); robot.shutdown();
+  std::printf("  after all: E-STOP %s\n", board.e_stop_level() ? "on" : "OFF"); CHECK(board.e_stop_level().has_value()); robot.shutdown();
 }
 // a reset and a press sent right after it, as when Wi-Fi comes back and both arrive together
 SRF_TEST(break2_reset_then_press_arrive_together) {
@@ -190,7 +190,7 @@ SRF_TEST(break2_reset_then_press_arrive_together) {
       std::thread r([&] { sent = true; went += reset(viewer, first).success; });
       while (!sent) std::this_thread::yield();
       const auto w = Clock::now(); while (since(w) * 1e6 < gap) std::this_thread::yield();
-      (void)call(viewer, "hardware/e_stop_trigger"); r.join(); if (!board.e_stop()) ++off;
+      (void)call(viewer, "hardware/e_stop_trigger"); r.join(); if (!board.e_stop_level()) ++off;
     }
     std::printf("  press %4d us after the reset: ends OFF %d of %d (the reset came first %d times)\n", gap, off, n, went.load()); CHECK_EQ(0, off);
   }
@@ -236,12 +236,12 @@ SRF_TEST(break3_reset_then_press_through_a_link_that_stalled) {
   for (const int resets : {1, 2}) {
     int off = 0, lost = 0; const int n = 100;
     for (int i = 0; i < n; ++i) {
-      if (!board.e_stop()) (void)call(viewer, "hardware/e_stop_trigger");
+      if (!board.e_stop_level()) (void)call(viewer, "hardware/e_stop_trigger");
       const std::string first = knows_press(viewer, robot); link.hold = true; std::this_thread::sleep_for(5ms); std::vector<std::thread> t;
       const auto send = [&](const char* s) { t.emplace_back([&, s] { try { (void)(s == nullptr ? reset(viewer, first) : call(viewer, s)); } catch (const std::exception&) { ++lost; } }); std::this_thread::sleep_for(20ms); };
       for (int k = 0; k < resets; ++k) send(nullptr);
       send("hardware/e_stop_trigger"); link.hold = false; for (auto& x : t) x.join();
-      if (!board.e_stop()) ++off;
+      if (!board.e_stop_level()) ++off;
     }
     std::printf("  stalled link, %d reset(s) then a press: ends OFF %d of %d, lost %d\n", resets, off, n, lost); CHECK_EQ(0, off); CHECK_EQ(0, lost);
   }
@@ -253,5 +253,5 @@ SRF_TEST(break3_topic_gap_while_a_goal_refuses_to_end) {
   srf_engine::ActionClient<String, String, String> client(c, "stubborn"); auto g = client.send_goal(String{});
   n.subscribe<srf_engine::msgs::Bool>("hardware/e_stop", [&](const srf_engine::msgs::Bool&) { const double t = since(t0); if (heard++ > 0) worst = std::max(worst.load(), t - last); last = t; }, srf_engine::QOS_LATCHED);
   std::this_thread::sleep_for(100ms); (void)call(c, "hardware/e_stop_trigger"); std::this_thread::sleep_for(4s); const auto r = reset(c);
-  std::printf("  goal that never ends: %d messages in 4 s, largest gap %.2f s, reset %d '%s'\n", heard.load(), worst.load(), r.success, r.message.c_str()); end = true; CHECK(worst < 0.8); CHECK(b.e_stop()); c.shutdown();
+  std::printf("  goal that never ends: %d messages in 4 s, largest gap %.2f s, reset %d '%s'\n", heard.load(), worst.load(), r.success, r.message.c_str()); end = true; CHECK(worst < 0.8); CHECK(b.e_stop_level().has_value()); c.shutdown();
 }
