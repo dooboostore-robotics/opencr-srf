@@ -133,7 +133,7 @@ After the reset nothing goes on by itself: goals are gone, and what is still com
 
 The reset is also refused, with `still commanded: arm_joint_command`, while something still commands a motion: a slider that is held, a stick, a `topic pub`, another program. Let go of it and reset again 2 s after the last command. It looks at the topics that come in (parameters `cmd_vel_topics`: `cmd_vel`, `cmd_vel_teleop`; `arm_command_topics`: `arm_joint_command`), so what goes through a mux counts too. Wheel commands of 0 do not count. **Not seen:** a command that is repeated less often than every 2 s, or a program that was quiet for more than 2 s and starts again. After the reset its next message counts as a new command and moves the robot, so stop such a program first.
 
-A reset that was sent before the last press (a slow link, another screen) is refused too, however late it arrives. A press without a connected board answers so: the lock holds, but nothing reached the motors.
+A reset that was sent before the last press (a slow link, another screen) is refused too, however late it arrives. An E-STOP that the device pressed itself counts as a press with a name of its own, so a reset of an older press does not lift it. A press without a connected board answers so: the lock holds, but nothing reached the motors.
 
 The press does not wait for other services of the app, such as a map save.
 

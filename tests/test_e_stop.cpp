@@ -549,6 +549,35 @@ SRF_TEST(e_stop_release_goes_over_hold_and_not_back) {
   context.shutdown();
 }
 
+SRF_TEST(e_stop_of_the_device_itself_is_a_press_with_its_own_name) {
+  struct Guarded final : srf_engine::hardware::Hardware {
+    void start() override {}
+    void stop() override {}
+    void connect() override {}
+    void disconnect() override {}
+    bool is_connected() const override { return true; }
+    void e_stop(srf_engine::hardware::EStop level) override { std::lock_guard<std::mutex> lock(mutex); on = level; }
+    void e_stop_reset() override { std::lock_guard<std::mutex> lock(mutex); on.reset(); }
+    std::optional<srf_engine::hardware::EStop> e_stop_level() const override { std::lock_guard<std::mutex> lock(mutex); return on; }
+    mutable std::mutex mutex;
+    std::optional<srf_engine::hardware::EStop> on;
+  } device;
+  srf_engine::Context context;
+  opencr_srf::EStopNode node(context, device);
+  device.e_stop(srf_engine::hardware::EStop::HoldTorque);  // a person
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto first = heard_press(context);
+  CHECK(!first.empty());
+  CHECK(reset(context, first).success);
+  device.e_stop(srf_engine::hardware::EStop::HoldTorque);  // the guard, a moment later
+  CHECK(!reset(context, first).success);  // the reset of the screen that has not seen it
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto second = heard_press(context);
+  CHECK(second != first);
+  CHECK(reset(context, second).success);
+  CHECK(!device.e_stop_level());
+}
+
 // A lidar has nothing to stop, and says so
 SRF_TEST(e_stop_of_a_device_without_one) {
   struct Lidar final : srf_engine::hardware::Hardware {

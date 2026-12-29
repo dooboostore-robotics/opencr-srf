@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `EStopNode` no longer answers "E-STOP is off" when the hardware did not take the reset.
+- `EStopNode`: an E-STOP that the device pressed itself gets a name of its own in `hardware/e_stop_press`, so a reset of an older press does not lift it.
 
 ### Added
 

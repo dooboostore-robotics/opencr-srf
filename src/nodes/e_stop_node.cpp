@@ -55,6 +55,14 @@ EStopNode::EStopNode(srf_engine::Context& context, srf_engine::hardware::Hardwar
       if (!command.position.empty()) arrived(topic);
     }, srf_engine::QOS_COMMAND, srf_engine::CallbackGroup::Reentrant);
   create_timer(0.5, [this] { publish_state(); });
+  create_timer(0.1, [this] {
+    bool by_itself = false;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (device_.e_stop_level() && !named_) name_press(), by_itself = true;
+    }
+    if (by_itself) logger().warn("E-STOP: the device stopped itself"), ticks_ = 0, publish_state();
+  });
   create_timer(0.1, [this] {  // not in trigger(): a goal that is slow to cancel must not hold up the next press
     if (device_.e_stop_level() && ticks_++ % 5 == 0) (void)end_everything();  // every 0.5 s: also a goal or a mission started meanwhile
   });  // on the node's own line: shutdown() waits for it. A Reentrant callback would outlive the node
@@ -69,11 +77,16 @@ EStopNode::~EStopNode() {
   shutdown();
 }
 
+void EStopNode::name_press() {
+  press_ = srf_engine::net::app_tag("", context().id(), 16).substr(1) + "-" + std::to_string(++presses_);  // the id of this run of the app: a press of an earlier run never matches
+  named_ = true;
+}
+
 TriggerResponse EStopNode::trigger(const std::string& level) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     device_.e_stop(srf_engine::hardware::e_stop_from(level));  // first the motors, then the rest
-    press_ = srf_engine::net::app_tag("", context().id(), 16).substr(1) + "-" + std::to_string(++presses_);  // the id of this run of the app: a press of an earlier run never matches
+    name_press();
   }
   const auto now = device_.e_stop_level();
   logger().warn("E-STOP %s pressed by %s", now == EStop::HoldTorque ? "(the torque stays on)" : "(no torque)", caller().c_str());
@@ -91,6 +104,7 @@ TriggerResponse EStopNode::reset(const std::string& press) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!device_.e_stop_level()) return {true, "E-STOP is already off"};
+    if (!named_) name_press();  // the device stopped itself a moment ago
     if (const auto why = refusal(); !why.empty()) return {false, why};
   }
   if (!device_.is_connected()) return {false, "E-STOP is on, but the board is not connected"};  // the torque could not come back
@@ -102,6 +116,7 @@ TriggerResponse EStopNode::reset(const std::string& press) {
     if (const auto why = refusal(); !why.empty()) return {false, why};  // under the lock of the press: none can come between this and the next line
     device_.e_stop_reset();
     if (device_.e_stop_level()) return {false, "E-STOP is on: the hardware did not take the reset"};
+    named_ = false;
   }
   logger().warn("E-STOP reset by %s", caller().c_str());
   publish_state();

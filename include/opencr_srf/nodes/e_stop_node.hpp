@@ -9,6 +9,7 @@
 //   a later press, by a slow link or another screen, is refused, whenever it arrives
 //   hardware/e_stop (Bool) and hardware/e_stop_level (String: "" = off, "0", "1"), latched, every 0.5 s, only tell: a recording or another robot publishing them changes nothing
 //   A reset is refused while something still commands a motion ("still commanded: arm_joint_command"): it would move the robot as soon as the lock is off
+//   A device that stops itself (a guard) is a press too, with a name of its own: a reset of the press before it does not lift it
 // This node also ends what was going on (action goals, missions), so nothing goes on after the reset.
 #include <atomic>
 #include <chrono>
@@ -43,11 +44,13 @@ class EStopNode final : public srf_engine::Node {
   std::vector<std::string> end_everything();
   std::vector<std::string> still_commanded();  // the topics that brought a command that moves something in the last kCommandedSec
   void publish_state();
+  void name_press();  // mutex_ held
 
   srf_engine::hardware::Hardware& device_;
   std::mutex mutex_;
   std::uint64_t presses_ = 0;  // mutex_
   std::string press_;          // mutex_: the last press, "" before the first
+  bool named_ = false;         // mutex_: the E-STOP that is on has its name
   std::atomic<int> ticks_{0};
   struct Commands {
     std::mutex mutex;
