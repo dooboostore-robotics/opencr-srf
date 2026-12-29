@@ -5,8 +5,8 @@
 #include <string_view>
 #include <utility>
 
-#include "srf_engine/action_types.hpp"
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/action/action_types.hpp"
+#include "srf_engine/net/app_filter.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace opencr_srf {

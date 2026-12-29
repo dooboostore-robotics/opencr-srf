@@ -20,7 +20,7 @@
 #include "opencr_srf/opencr_hardware.hpp"
 #include "srf_engine/device/device_manager.hpp"
 #include "srf_control/nodes/controller_manager_node.hpp"
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs/control_msgs.hpp"
 #include "srf_engine/node.hpp"

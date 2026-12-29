@@ -7,7 +7,6 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/qos.hpp"
 
 inline std::string heard_press(srf_engine::Context& context, const char* topic = "hardware/e_stop_press") {
