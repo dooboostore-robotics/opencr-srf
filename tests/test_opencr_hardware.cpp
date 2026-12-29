@@ -18,7 +18,7 @@
 
 #include "opencr_srf/opencr_control.hpp"
 #include "opencr_srf/opencr_hardware.hpp"
-#include "srf_control/control_manager.hpp"
+#include "srf_engine/device/device_manager.hpp"
 #include "srf_control/nodes/controller_manager_node.hpp"
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
@@ -306,8 +306,7 @@ void unplug_in_a_trajectory(bool by_topic) {
   srf_engine::Context context;
   opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
   opencr_srf::OpenCrControl control(opencr, 0.033, 0.287);
-  srf_control::ControlManager controls(context);
-  CHECK(controls.add(control, "opencr", 0.02, 0.02));
+  CHECK(context.devices().add(control, "opencr", 0.02, 0.02));
   opencr.start();
   CHECK(wait_for([&] { return opencr.is_connected(); }));
   CHECK(write_all_fd(cable.master, "M,0.5,0,0,0.5,0,0,0.5,0,0,0.5,0,0,0.01,0,0\n"));
@@ -327,8 +326,8 @@ void unplug_in_a_trajectory(bool by_topic) {
        {"diff_drive_controller.wheel_separation", 0.287},
        {"diff_drive_controller.wheel_radius", 0.033}},
       control);
-  controls.set_control_hook([&manager](double time, double period) { manager.update(time, period); }, 0.01);
-  CHECK(controls.start());
+  context.devices().set_control_hook([&manager](double time, double period) { manager.update(time, period); }, 0.01);
+  CHECK(context.devices().start());
 
   srf_engine::ActionClient<Goal, srf_engine::msgs::control::FollowJointTrajectoryFeedback, Result> client(
       context, "arm_controller/follow_joint_trajectory");
@@ -370,7 +369,7 @@ void unplug_in_a_trajectory(bool by_topic) {
   CHECK(client.send_goal(goal)->result(3.0).status == srf_engine::GoalStatus::Succeeded);
   CHECK(read_available(cable.master, 500).find("A,-0.20") != std::string::npos);  // within the 0.001 rad the driver takes as the same target
 
-  controls.stop();
+  context.devices().stop();
   opencr.stop();
 }
 }  // namespace
@@ -384,16 +383,15 @@ SRF_TEST(opencr_serial_arm_is_not_pulled_to_zero_at_start) {
     srf_engine::Context context;
     opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
     opencr_srf::OpenCrControl control(opencr, 0.033, 0.287);
-    srf_control::ControlManager controls(context);
-    CHECK(controls.add(control, "opencr", 0.02, 0.02));
+    CHECK(context.devices().add(control, "opencr", 0.02, 0.02));
     srf_control::ControllerManagerNode manager(
         context, "controller_manager",
         {{"controller_plugins", std::vector<std::string>{"arm_controller"}},
          {"arm_controller.type", std::string("joint_trajectory_controller/JointTrajectoryController")},
          {"arm_controller.joints", std::vector<std::string>{"joint1", "joint2", "joint3", "joint4"}}},
         control);
-    controls.set_control_hook([&manager](double time, double period) { manager.update(time, period); }, hook_period);
-    CHECK(controls.start());
+    context.devices().set_control_hook([&manager](double time, double period) { manager.update(time, period); }, hook_period);
+    CHECK(context.devices().start());
     opencr.start();
     CHECK(wait_for([&] { return opencr.is_connected(); }));
     CHECK(read_available(cable.master, 300).find("A,") == std::string::npos);
@@ -404,7 +402,7 @@ SRF_TEST(opencr_serial_arm_is_not_pulled_to_zero_at_start) {
     const std::string lines = read_available(cable.master, 600);
     CHECK(lines.find("A,0.50000,0.50000,0.50000,0.50000,\n") != std::string::npos);
     CHECK(lines.find("0.00000") == std::string::npos);  // C lines have four digits
-    controls.stop();
+    context.devices().stop();
     opencr.stop();
   }
 }

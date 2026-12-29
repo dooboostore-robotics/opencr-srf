@@ -8,7 +8,7 @@ English · [한국어](architecture_KO.md)
 
 ```mermaid
 flowchart LR
-    CM["ControlManager"] <--> CO
+    CM["DeviceManager"] <--> CO
     subgraph N["OpenCrNode"]
         CO["OpenCrControl"]
         IM["OpenCrImuSensor"]
@@ -41,8 +41,8 @@ flowchart LR
 | Thread | Runs | Notes |
 |---|---|---|
 | reader | `OpenCrHardware::reader_loop` | Waits at most 100 ms for bytes, parses the lines, opens the port again |
-| control loop | `ControlManager` → `OpenCrControl::read`, `write` | One thread for all controls of the app, 0.02 s each by default. `write` also sends the lines |
-| sensor loop | `context.sensors()` → `OpenCrImuSensor::read` | One thread for all sensors of the app, every `imu_period` |
+| control loop | `context.devices()` → `OpenCrControl::read`, `write` | One thread for all controls of the app, 0.02 s each by default. `write` also sends the lines |
+| sensor loop | `context.devices()` → `OpenCrImuSensor::read` | One thread for all sensors of the app, every `imu_period` |
 | callbacks of `OpenCrNode` | its strand | The diagnostics timer and parameter changes |
 | callbacks of `TorqueNode` | its strand | The two services and the 20 Hz timer |
 

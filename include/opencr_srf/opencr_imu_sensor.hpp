@@ -3,7 +3,7 @@
 #include <string>
 
 #include "srf_engine/context.hpp"
-#include "srf_engine/sensor/sensor.hpp"
+#include "srf_engine/device/sensor.hpp"
 
 namespace opencr_srf {
 
@@ -11,7 +11,7 @@ class OpenCrBaseHardware;
 
 // Sensor logic layer for OpenCR (IMU).
 // OpenCrControl owns the physical device (OpenCrHardware) lifecycle; this only reads and publishes the latest IMU.
-class OpenCrImuSensor final : public srf_engine::sensor::Sensor {
+class OpenCrImuSensor final : public srf_engine::device::Sensor {
  public:
   // node: the node that owns the topic's on/off switch (Node::switch_topic)
   OpenCrImuSensor(srf_engine::Context& context, OpenCrBaseHardware& opencr, std::string topic = "imu",

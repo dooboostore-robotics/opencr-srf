@@ -7,18 +7,14 @@
 #include "srf_engine/node.hpp"
 #include "srf_engine/time/timer.hpp"
 
-namespace srf_control {
-class ControlManager;
-}
-
 namespace opencr_srf {
 
 class OpenCrBaseHardware;
 class OpenCrControl;
 class OpenCrImuSensor;
 
-// The one thing to create: starts the board link, registers the wheel + arm hardware interface with
-// `controls` (srf-control; create it before the node, it must outlive it) and the IMU with context.sensors().
+// The one thing to create: starts the board link, registers the wheel + arm hardware interface and
+// the IMU with context.devices().
 // Hand it the real OpenCrHardware (owned) or any OpenCrBaseHardware, e.g. a simulator stand-in (borrowed).
 //
 // Parameters (defaults; wheel_radius, wheel_separation, imu_topic and imu_frame are read-only, the rest can be changed at run time through the node's
@@ -31,9 +27,9 @@ class OpenCrImuSensor;
 // (connected, port, bad lines, errors, last error, status age, battery, wheel temperatures/currents, uptime).
 class OpenCrNode final : public srf_engine::Node {
  public:
-  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrBaseHardware> device, std::string name = "opencr",
+  OpenCrNode(srf_engine::Context& context, std::unique_ptr<OpenCrBaseHardware> device, std::string name = "opencr",
              std::map<std::string, srf_engine::ParamValue> parameters = {});
-  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrBaseHardware& device, std::string name = "opencr",
+  OpenCrNode(srf_engine::Context& context, OpenCrBaseHardware& device, std::string name = "opencr",
              std::map<std::string, srf_engine::ParamValue> parameters = {});
   ~OpenCrNode() override;
 
@@ -43,7 +39,6 @@ class OpenCrNode final : public srf_engine::Node {
  private:
   void publish_diagnostics();
 
-  srf_control::ControlManager& controls_;
   std::unique_ptr<OpenCrBaseHardware> owned_;
   OpenCrBaseHardware& device_;
   std::unique_ptr<OpenCrControl> control_;

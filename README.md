@@ -37,12 +37,12 @@ Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAM
 
 | Layer | Class | What it does |
 |---|---|---|
-| **Node** | `opencr_srf::OpenCrNode` | **The one thing to create.** Starts the board link, registers the hardware interface with the app's `srf_control::ControlManager` ([srf-control](https://github.com/dooboostore-robotics/srf-control)) and the IMU with `context.sensors()`; unregisters on destruction. Configured through srf parameters. |
+| **Node** | `opencr_srf::OpenCrNode` | **The one thing to create.** Starts the board link, registers the hardware interface and the IMU with `context.devices()`; unregisters on destruction. Configured through srf parameters. |
 | Device | `opencr_srf::OpenCrHardware` | USB serial link to the firmware: wheel speeds by inverse kinematics, arm targets, torque, reboot, buzzer; a reader thread parses state, IMU and errors; reconnects on unplug. |
 | Device interface | `opencr_srf::OpenCrBaseHardware` | What the nodes talk to. Implement it to plug in a simulator stand-in. |
 | Line protocol | `opencr_protocol.hpp` | Pure parse/format helpers for the firmware's text lines, gyro-bias tracking, stale arm command filter. Unit-tested. |
-| Control node | `opencr_srf::OpenCrControl` | An `srf_control::Control` (ros2_control-style hardware interface) exposing the joint state and command interfaces below. |
-| Sensor node | `opencr_srf::OpenCrImuSensor` | An `srf_engine::sensor::Sensor` that publishes `srf_engine::msgs::Imu`. |
+| Control node | `opencr_srf::OpenCrControl` | An `srf_engine::device::Control` (ros2_control-style hardware interface) exposing the joint state and command interfaces below. |
+| Sensor node | `opencr_srf::OpenCrImuSensor` | An `srf_engine::device::Sensor` that publishes `srf_engine::msgs::Imu`. |
 | Firmware | `firmware/` | The Arduino sketch for the OpenCR board and its build/upload scripts — see [firmware/README.md](firmware/README.md). |
 
 ## Flow
@@ -176,7 +176,7 @@ git clone https://github.com/dooboostore-robotics/opencr-srf.git && cd opencr-sr
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
-The driver needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) and [srf-control](https://github.com/dooboostore-robotics/srf-control). Checkouts next to this repo (`../srf-engine`, `../srf-control`, or `-DSRF_ENGINE_DIR=/path` · `-DSRF_CONTROL_DIR=/path`) are used; otherwise the first configure downloads them from GitHub (`-DSRF_ENGINE_GIT_TAG=main`), so it needs network access. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
+The driver needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine), and its tests also [srf-control](https://github.com/dooboostore-robotics/srf-control). Checkouts next to this repo (`../srf-engine`, `../srf-control`, or `-DSRF_ENGINE_DIR=/path` · `-DSRF_CONTROL_DIR=/path`) are used; otherwise the first configure downloads them from GitHub (`-DSRF_ENGINE_GIT_TAG=main`), so it needs network access. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
 
 ### 4. Build
 
@@ -202,7 +202,7 @@ This drives the real serial code (`OpenCrHardware`) against a pseudo-terminal th
 
 ### 7. Use it in your project
 
-With CMake's FetchContent — nothing to clone by hand (srf-engine and srf-control come along unless your project already has `srf_engine::srf_engine` and `srf_control::srf_control`):
+With CMake's FetchContent — nothing to clone by hand (srf-engine comes along unless your project already has `srf_engine::srf_engine`):
 
 ```cmake
 cmake_minimum_required(VERSION 3.25)
@@ -250,17 +250,14 @@ Add the library to your build as in [Getting started › 7](#7-use-it-in-your-pr
 ```cpp
 #include "opencr_srf/nodes/opencr_node.hpp"
 #include "opencr_srf/opencr_hardware.hpp"
-#include "srf_control/control_manager.hpp"
-#include "srf_engine/sensor/sensor_manager.hpp"
+#include "srf_engine/device/device_manager.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
-srf_control::ControlManager controls(context);   // the read / write loop: create it before the node
-opencr_srf::OpenCrNode opencr(context, controls,
+opencr_srf::OpenCrNode opencr(context,
     std::make_unique<opencr_srf::OpenCrHardware>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
-// controllers (srf_control::ControllerManagerNode) claim opencr.control()'s interfaces; then run the loops once:
-context.sensors().start();
-controls.start();
-// when done: controls.stop() first, then context.sensors().stop()
+// controllers (srf_control::ControllerManagerNode) claim opencr.control()'s interfaces; then start the loops:
+context.devices().start();
+// when done, before the nodes go: context.devices().stop()
 ```
 
 | Node parameter | Default |
@@ -319,7 +316,7 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`, which b
 
 ## Simulator
 
-Implement `opencr_srf::OpenCrBaseHardware` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, controls, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
+Implement `opencr_srf::OpenCrBaseHardware` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
 
 `simulator/` has such a board for [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator): `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/simulated_opencr_hardware.hpp`), a simulator plugin that uses the robot's `DriveMount` and, when there is one, its `ArmMount`. It adds the encoder steps, IMU noise and bias, and motor currents.
 

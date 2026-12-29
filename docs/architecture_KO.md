@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    CM["ControlManager"] <--> CO
+    CM["DeviceManager"] <--> CO
     subgraph N["OpenCrNode"]
         CO["OpenCrControl"]
         IM["OpenCrImuSensor"]
@@ -41,8 +41,8 @@ flowchart LR
 | 스레드 | 도는 것 | 참고 |
 |---|---|---|
 | 읽기 | `OpenCrHardware::reader_loop` | 바이트를 최대 100 ms 기다려 줄을 해석하고, 포트를 다시 연다 |
-| 제어 루프 | `ControlManager` → `OpenCrControl::read`, `write` | 앱의 모든 제어에 스레드 하나, 기본 0.02 초마다. `write` 가 줄도 보낸다 |
-| 센서 루프 | `context.sensors()` → `OpenCrImuSensor::read` | 앱의 모든 센서에 스레드 하나, `imu_period` 마다 |
+| 제어 루프 | `context.devices()` → `OpenCrControl::read`, `write` | 앱의 모든 제어에 스레드 하나, 기본 0.02 초마다. `write` 가 줄도 보낸다 |
+| 센서 루프 | `context.devices()` → `OpenCrImuSensor::read` | 앱의 모든 센서에 스레드 하나, `imu_period` 마다 |
 | `OpenCrNode` 의 콜백 | 그 노드의 strand | 진단 타이머와 파라미터 바꾸기 |
 | `TorqueNode` 의 콜백 | 그 노드의 strand | 두 서비스와 20 Hz 타이머 |
 

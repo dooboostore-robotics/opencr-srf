@@ -9,7 +9,7 @@ namespace opencr_srf {
 
 OpenCrImuSensor::OpenCrImuSensor(srf_engine::Context& context, OpenCrBaseHardware& opencr, std::string topic,
                      std::string frame_id, std::string node)
-    : srf_engine::sensor::Sensor(context), opencr_(opencr), topic_(std::move(topic)),
+    : srf_engine::device::Sensor(context), opencr_(opencr), topic_(std::move(topic)),
       frame_id_(std::move(frame_id)), node_(std::move(node)) {}
 
 bool OpenCrImuSensor::is_connected() const { return opencr_.is_connected(); }
