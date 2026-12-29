@@ -300,7 +300,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 | 뷰어 | 라이브러리 (`viz/`) | 뷰어 main 에서 등록 | Plugin id |
 |---|---|---|---|
 | Qt | `opencr_srf::viz_qt` (`viz/qt/opencr_srf_qt_plugin.hpp`) | `opencr_srf::viz::register_qt_plugin(registry);` | `opencr` (dock "OpenCR") |
-| 터미널 | `opencr_srf::viz_tui` (`viz/tui/opencr_plugin.hpp`) | `registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });` | `opencr` (메인 메뉴, 키 `c` → "OpenCR (보드 · 배터리)" 화면) |
+| 터미널 | `opencr_srf::viz_tui` (`viz/tui/opencr_plugin.hpp`) | `registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });` | `opencr` (메인 메뉴 → "OpenCR (보드 · 배터리)" 화면) |
 | 웹 | `opencr_srf::viz_web` (`viz/web/opencr_srf_web_plugin.hpp`) | `opencr_srf::viz::register_web_plugin(registry);` | `opencr` (panel "OpenCR") |
 
 각 `register_*_plugin` 은 상태 이름을 선택 인자로 받는다 — 노드의 `diagnostics_name` 이며 기본값은 `"OpenCR"` 이다. 웹 플러그인은 `srf_viz::web::VizWebPlugin` 이다: `configure()` 가 이 저장소의 `artifacts/viz/web` (`viz/web/front/*.ts` 로 지은 `opencr_srf.js` 가 들어 있음)를 gateway 의 정적 폴더에 추가하고 `imu` 를 전달하므로, 앱에 JS 를 복사할 필요가 없다.

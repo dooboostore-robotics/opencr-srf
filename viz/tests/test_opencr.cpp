@@ -20,7 +20,7 @@ SRF_TEST(opencr_screen_shows_device_values) {
   app.install(std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>());
   srf_viz::tui::TuiDriver drive(app, 120, 30);
 
-  drive.press("c");  // 탭 글자 = 바로 그 탭
+  drive.open_tab("c");
   CHECK(drive.shows("Main › OpenCR (board · battery)"));
   CHECK(drive.shows("OpenCR: no data"));
 
