@@ -8,7 +8,7 @@
 #include "opencr_srf/nodes/opencr_node.hpp"
 #include "opencr_srf/nodes/torque_node.hpp"
 #include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
 #include "srf_control/control_manager.hpp"
 #include "srf_engine/sensor/sensor_manager.hpp"
 #include "srf_engine/time/time.hpp"
@@ -16,7 +16,7 @@
 
 namespace {
 
-class FakeOpenCr final : public opencr_srf::OpenCrDevice {
+class FakeOpenCr final : public opencr_srf::OpenCrBaseHardware {
  public:
   std::atomic<int> starts{0}, stops{0}, ticks{0}, imu_reads{0};
   std::atomic<double> linear_x{0.0};

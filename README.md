@@ -38,11 +38,11 @@ Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAM
 | Layer | Class | What it does |
 |---|---|---|
 | **Node** | `opencr_srf::OpenCrNode` | **The one thing to create.** Starts the board link, registers the hardware interface with the app's `srf_control::ControlManager` ([srf-control](https://github.com/dooboostore-robotics/srf-control)) and the IMU with `context.sensors()`; unregisters on destruction. Configured through srf parameters. |
-| Device | `opencr_srf::OpenCrSerial` | USB serial link to the firmware: wheel speeds by inverse kinematics, arm targets, torque, reboot, buzzer; a reader thread parses state, IMU and errors; reconnects on unplug. |
-| Device interface | `opencr_srf::OpenCrDevice` | What the nodes talk to. Implement it to plug in a simulator stand-in. |
+| Device | `opencr_srf::OpenCrHardware` | USB serial link to the firmware: wheel speeds by inverse kinematics, arm targets, torque, reboot, buzzer; a reader thread parses state, IMU and errors; reconnects on unplug. |
+| Device interface | `opencr_srf::OpenCrBaseHardware` | What the nodes talk to. Implement it to plug in a simulator stand-in. |
 | Line protocol | `opencr_protocol.hpp` | Pure parse/format helpers for the firmware's text lines, gyro-bias tracking, stale arm command filter. Unit-tested. |
 | Control node | `opencr_srf::OpenCrControl` | An `srf_control::Control` (ros2_control-style hardware interface) exposing the joint state and command interfaces below. |
-| Sensor node | `opencr_srf::OpenCrImu` | An `srf_engine::sensor::Sensor` that publishes `srf_engine::msgs::Imu`. |
+| Sensor node | `opencr_srf::OpenCrImuSensor` | An `srf_engine::sensor::Sensor` that publishes `srf_engine::msgs::Imu`. |
 | Firmware | `firmware/` | The Arduino sketch for the OpenCR board and its build/upload scripts — see [firmware/README.md](firmware/README.md). |
 
 ## Flow
@@ -51,7 +51,7 @@ Built for a TurtleBot3 (Waffle Pi) base with an OpenMANIPULATOR-X arm: two DYNAM
 flowchart LR
     CT["controllers<br/>(srf-control)"] <-->|"commands, joint states"| N["OpenCrNode"]
     T["TorqueNode"] --> D
-    N <--> D["OpenCrSerial"]
+    N <--> D["OpenCrHardware"]
     D <-->|"USB, text lines"| B["OpenCR<br/>firmware/"]
     B <--> M["wheels, arm<br/>IMU, buzzer"]
     S["simulator"] -.-> N
@@ -137,7 +137,7 @@ A reset that was sent before the last press (a slow link, another screen) is ref
 
 The press does not wait for other services of the app, such as a map save.
 
-The lock is in `OpenCrDevice`, under every node: `write`, `write_arm`, `reboot_arm` and the three `set_*_torque` functions pass it before the board (`send_wheels`, `send_arm`, …). A device of your own implements the `send_*` functions. `tests/test_e_stop.cpp` fails when a function that reaches the board is added without a decision about the E-STOP.
+The lock is in `OpenCrBaseHardware`, under every node: `write`, `write_arm`, `reboot_arm` and the three `set_*_torque` functions pass it before the board (`send_wheels`, `send_arm`, …). A device of your own implements the `send_*` functions. `tests/test_e_stop.cpp` fails when a function that reaches the board is added without a decision about the E-STOP.
 
 **It is software.** It needs the app and the USB link to work, and it is off again after a restart of the app. The board keeps what it was told: when the app restarts during an E-STOP, the wheels and the arm stay without torque until you press the E-STOP and reset it once. So an app must not switch the torque on when it starts: the board does that itself when it is switched on. When the robot does not answer, use the power switch of the board. Without commands the firmware stops the wheels after 0.5 s and lets the arm hold its present pose after 1.5 s.
 
@@ -198,7 +198,7 @@ You should see `100% tests passed, 0 tests failed out of 1` (`opencr_srf_tests`:
 SRF_TEST_FILTER=pty ./build/opencr_srf_tests
 ```
 
-This drives the real serial code (`OpenCrSerial`) against a pseudo-terminal that plays the board: it connects, parses a status line (wheel positions, battery) and an IMU line, sends a wheel command, disconnects and reconnects. You should see `[ OK ] opencr_serial_pty_roundtrip` and `all tests passed (1 ran)`. On the real robot, flash the [firmware](firmware/README.md), set up the [udev rule](#stable-device-name-udev) and create the node with `OpenCrSerial` as shown in [Use it in your srf project](#use-it-in-your-srf-project).
+This drives the real serial code (`OpenCrHardware`) against a pseudo-terminal that plays the board: it connects, parses a status line (wheel positions, battery) and an IMU line, sends a wheel command, disconnects and reconnects. You should see `[ OK ] opencr_serial_pty_roundtrip` and `all tests passed (1 ran)`. On the real robot, flash the [firmware](firmware/README.md), set up the [udev rule](#stable-device-name-udev) and create the node with `OpenCrHardware` as shown in [Use it in your srf project](#use-it-in-your-srf-project).
 
 ### 7. Use it in your project
 
@@ -249,14 +249,14 @@ Add the library to your build as in [Getting started › 7](#7-use-it-in-your-pr
 
 ```cpp
 #include "opencr_srf/nodes/opencr_node.hpp"
-#include "opencr_srf/opencr_serial.hpp"
+#include "opencr_srf/opencr_hardware.hpp"
 #include "srf_control/control_manager.hpp"
 #include "srf_engine/sensor/sensor_manager.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
 srf_control::ControlManager controls(context);   // the read / write loop: create it before the node
 opencr_srf::OpenCrNode opencr(context, controls,
-    std::make_unique<opencr_srf::OpenCrSerial>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
+    std::make_unique<opencr_srf::OpenCrHardware>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
 // controllers (srf_control::ControllerManagerNode) claim opencr.control()'s interfaces; then run the loops once:
 context.sensors().start();
 controls.start();
@@ -274,7 +274,7 @@ controls.start();
 
 The node publishes the board's health on `diagnostics` once a second: connected, port, bad lines, errors, last error, status age, battery, wheel temperatures and currents, uptime. The errors here are those of the wheels and of sending; arm motor errors are in `arm_status().error`. Without an arm `bad lines` grows by one every 5 s: the firmware then reports its search for the arm in a line the driver does not read.
 
-`OpenCrSerial(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
+`OpenCrHardware(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
 
 | Argument | Default | Meaning |
 |---|---|---|
@@ -319,13 +319,13 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`, which b
 
 ## Simulator
 
-Implement `opencr_srf::OpenCrDevice` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, controls, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
+Implement `opencr_srf::OpenCrBaseHardware` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, controls, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
 
-`sim/` has such a board for [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator): `opencr_srf::sim::SimulatedOpenCr` (`opencr_srf/sim/simulated_opencr.hpp`), a simulator plugin that uses the robot's `DriveMount` and, when there is one, its `ArmMount`. It adds the encoder steps, IMU noise and bias, and motor currents.
+`simulator/` has such a board for [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator): `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/simulated_opencr_hardware.hpp`), a simulator plugin that uses the robot's `DriveMount` and, when there is one, its `ArmMount`. It adds the encoder steps, IMU noise and bias, and motor currents.
 
 ```cmake
-add_subdirectory(<path>/opencr-srf/sim ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_sim)  # after srf-simulator
-target_link_libraries(my_simulator PRIVATE opencr_srf::sim)   # + opencr_srf::sim_audio (Qt 6 Multimedia) to hear the buzzer
+add_subdirectory(<path>/opencr-srf/simulator ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_simulator)  # after srf-simulator
+target_link_libraries(my_simulator PRIVATE opencr_srf::simulator)   # + opencr_srf::simulator_audio (Qt 6 Multimedia) to hear the buzzer
 ```
 
 | `SimulatedOpenCrOptions` | Default | Meaning |
@@ -341,13 +341,13 @@ Not measured yet on a robot: CPU load, the delay from a command to the wheels, I
 ## Layout
 
 ```
-include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
-src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
-tests/               test_opencr.cpp  test_opencr_serial.cpp  test_opencr_node.cpp
+include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_base_hardware.hpp  opencr_protocol.hpp  opencr_hardware.hpp  opencr_control.hpp  opencr_imu_sensor.hpp
+src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_hardware.cpp  opencr_control.cpp  opencr_imu_sensor.cpp
+tests/               test_opencr.cpp  test_opencr_hardware.cpp  test_opencr_node.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules
 docs/                architecture.md  messages.md
-sim/                 simulated OpenCR and buzzer for srf-simulator — see "Simulator"
+simulator/                 simulated OpenCR and buzzer for srf-simulator — see "Simulator"
 viz/                 viewer plugins: core/ (shared) qt/ tui/ web/ tests/ — see "Viewer plugins"
 ```
 

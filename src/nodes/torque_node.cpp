@@ -7,7 +7,7 @@ namespace opencr_srf {
 using srf_engine::msgs::SetBoolRequest;
 using srf_engine::msgs::SetBoolResponse;
 
-TorqueNode::TorqueNode(srf_engine::Context& context, OpenCrDevice& device, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+TorqueNode::TorqueNode(srf_engine::Context& context, OpenCrBaseHardware& device, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       device_(device),
       data_timeout_(declare_parameter<double>("data_timeout", 0.15, [](double value) { return value > 0.0; })) {

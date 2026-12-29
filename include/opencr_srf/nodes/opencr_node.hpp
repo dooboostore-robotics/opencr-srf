@@ -13,13 +13,13 @@ class ControlManager;
 
 namespace opencr_srf {
 
-class OpenCrDevice;
+class OpenCrBaseHardware;
 class OpenCrControl;
-class OpenCrImu;
+class OpenCrImuSensor;
 
 // The one thing to create: starts the board link, registers the wheel + arm hardware interface with
 // `controls` (srf-control; create it before the node, it must outlive it) and the IMU with context.sensors().
-// Hand it the real OpenCrSerial (owned) or any OpenCrDevice, e.g. a simulator stand-in (borrowed).
+// Hand it the real OpenCrHardware (owned) or any OpenCrBaseHardware, e.g. a simulator stand-in (borrowed).
 //
 // Parameters (defaults; wheel_radius, wheel_separation, imu_topic and imu_frame are read-only, the rest can be changed at run time through the node's
 // parameter services — a period change re-registers the control / IMU without reopening the device):
@@ -31,23 +31,23 @@ class OpenCrImu;
 // (connected, port, bad lines, errors, last error, status age, battery, wheel temperatures/currents, uptime).
 class OpenCrNode final : public srf_engine::Node {
  public:
-  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrDevice> device, std::string name = "opencr",
+  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrBaseHardware> device, std::string name = "opencr",
              std::map<std::string, srf_engine::ParamValue> parameters = {});
-  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrDevice& device, std::string name = "opencr",
+  OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrBaseHardware& device, std::string name = "opencr",
              std::map<std::string, srf_engine::ParamValue> parameters = {});
   ~OpenCrNode() override;
 
-  [[nodiscard]] OpenCrDevice& device() { return device_; }
+  [[nodiscard]] OpenCrBaseHardware& device() { return device_; }
   [[nodiscard]] OpenCrControl& control() { return *control_; }
 
  private:
   void publish_diagnostics();
 
   srf_control::ControlManager& controls_;
-  std::unique_ptr<OpenCrDevice> owned_;
-  OpenCrDevice& device_;
+  std::unique_ptr<OpenCrBaseHardware> owned_;
+  OpenCrBaseHardware& device_;
   std::unique_ptr<OpenCrControl> control_;
-  std::unique_ptr<OpenCrImu> imu_;
+  std::unique_ptr<OpenCrImuSensor> imu_;
   srf_engine::Parameter<double> read_period_;
   srf_engine::Parameter<double> write_period_;
   srf_engine::Parameter<double> data_timeout_;

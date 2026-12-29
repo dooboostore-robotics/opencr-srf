@@ -10,7 +10,7 @@
 
 #include "srf_engine/msgs.hpp"
 
-#include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
 
 namespace opencr_srf {
 

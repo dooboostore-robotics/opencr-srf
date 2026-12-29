@@ -36,11 +36,11 @@ option(OPENCR_SRF_BUILD_TESTS "Build opencr_srf tests" ${PROJECT_IS_TOP_LEVEL})
 
 # OpenCR device (serial line protocol), the ros2_control-style hardware interface (wheels + arm) and the IMU sensor node.
 add_library(opencr_srf STATIC
-  src/opencr_device.cpp
+  src/opencr_base_hardware.cpp
   src/opencr_protocol.cpp
-  src/opencr_serial.cpp
+  src/opencr_hardware.cpp
   src/opencr_control.cpp
-  src/opencr_imu.cpp
+  src/opencr_imu_sensor.cpp
   src/nodes/e_stop_node.cpp
   src/nodes/opencr_node.cpp
   src/nodes/torque_node.cpp)
@@ -51,7 +51,7 @@ target_link_libraries(opencr_srf PUBLIC srf_engine::srf_engine srf_control::srf_
 if(OPENCR_SRF_BUILD_TESTS)
   get_target_property(SRF_ENGINE_SOURCE_DIR srf_engine SOURCE_DIR)  # the engine's test framework (srf-engine/tests)
   enable_testing()
-  add_executable(opencr_srf_tests tests/test_opencr.cpp tests/test_opencr_serial.cpp tests/test_opencr_node.cpp tests/test_e_stop.cpp tests/test_break.cpp ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
+  add_executable(opencr_srf_tests tests/test_opencr.cpp tests/test_opencr_hardware.cpp tests/test_opencr_node.cpp tests/test_e_stop.cpp tests/test_break.cpp ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(opencr_srf_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(opencr_srf_tests PRIVATE opencr_srf::opencr_srf)
   target_compile_definitions(opencr_srf_tests PRIVATE OPENCR_SRF_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")  # test_e_stop.cpp reads the sources

@@ -1,4 +1,4 @@
-#include "opencr_srf/opencr_serial.hpp"
+#include "opencr_srf/opencr_hardware.hpp"
 
 #include <poll.h>
 #include <unistd.h>
@@ -33,7 +33,7 @@ std::pair<double, double> wheel_speeds(const srf_engine::msgs::Twist& command, d
 }
 }  // namespace
 
-OpenCrSerial::OpenCrSerial(double wheel_radius, double wheel_separation, std::string port, int baud,
+OpenCrHardware::OpenCrHardware(double wheel_radius, double wheel_separation, std::string port, int baud,
                            double command_period, double command_timeout, double left_dir, double right_dir,
                            double max_wheel)
     : wheel_radius_(wheel_radius),
@@ -48,9 +48,9 @@ OpenCrSerial::OpenCrSerial(double wheel_radius, double wheel_separation, std::st
       last_write_(std::chrono::steady_clock::now()),
       last_send_(std::chrono::steady_clock::now()) {}
 
-OpenCrSerial::~OpenCrSerial() { stop(); }
+OpenCrHardware::~OpenCrHardware() { stop(); }
 
-void OpenCrSerial::start() {
+void OpenCrHardware::start() {
   if (reader_thread_.joinable()) {
     return;
   }
@@ -59,7 +59,7 @@ void OpenCrSerial::start() {
   reader_thread_ = std::thread([this] { reader_loop(); });
 }
 
-void OpenCrSerial::stop() {
+void OpenCrHardware::stop() {
   if (stop_.exchange(true)) {
     return;
   }
@@ -74,7 +74,7 @@ void OpenCrSerial::stop() {
   close_fd();
 }
 
-void OpenCrSerial::connect() {
+void OpenCrHardware::connect() {
   if (is_connected()) {
     return;
   }
@@ -84,7 +84,7 @@ void OpenCrSerial::connect() {
   }
 }
 
-void OpenCrSerial::disconnect() {
+void OpenCrHardware::disconnect() {
   auto_connect_.store(false);
   if (connected_.load()) {
     (void)write_command(format_command(0.0, 0.0));
@@ -92,7 +92,7 @@ void OpenCrSerial::disconnect() {
   close_fd();
 }
 
-void OpenCrSerial::send_arm(const std::array<double, 5>& command) {
+void OpenCrHardware::send_arm(const std::array<double, 5>& command) {
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard<std::mutex> lock(arm_command_mutex_);
   const std::array<double, 5> position = stale_arm_.filter(command);
@@ -119,7 +119,7 @@ void OpenCrSerial::send_arm(const std::array<double, 5>& command) {
 
 // Keep holding the target even if the command source drops (UI reload, node restart).
 // Without this, 500ms after A stops the firmware takes the current (sagged) pose as the new target.
-void OpenCrSerial::arm_keepalive(std::chrono::steady_clock::time_point now) {
+void OpenCrHardware::arm_keepalive(std::chrono::steady_clock::time_point now) {
   std::lock_guard<std::mutex> lock(arm_command_mutex_);
   if (!has_arm_target_ || now - last_arm_write_ < std::chrono::milliseconds(kArmKeepaliveMs)) {
     return;
@@ -128,13 +128,13 @@ void OpenCrSerial::arm_keepalive(std::chrono::steady_clock::time_point now) {
   send_arm_line(last_arm_target_);
 }
 
-void OpenCrSerial::drop_arm_target() {
+void OpenCrHardware::drop_arm_target() {
   has_arm_target_ = false;
   last_arm_target_.fill(std::numeric_limits<double>::quiet_NaN());
   for (std::size_t i = 0; i < 5; ++i) stale_arm_.mark(i);
 }
 
-void OpenCrSerial::send_arm_line(const std::array<double, 5>& position) {
+void OpenCrHardware::send_arm_line(const std::array<double, 5>& position) {
   std::string line = "A";
   char buffer[32];
   for (double value : position) {
@@ -147,13 +147,13 @@ void OpenCrSerial::send_arm_line(const std::array<double, 5>& position) {
   (void)write_command(line);
 }
 
-void OpenCrSerial::buzzer(int frequency_hz, int duration_ms) {
+void OpenCrHardware::buzzer(int frequency_hz, int duration_ms) {
   const int frequency = std::clamp(frequency_hz, 100, 8000);
   const int duration = std::clamp(duration_ms, 10, 2000);
   (void)write_command("B," + std::to_string(frequency) + "," + std::to_string(duration));
 }
 
-void OpenCrSerial::send_arm_torque(bool enabled) {
+void OpenCrHardware::send_arm_torque(bool enabled) {
   {
     // On torque on/off drop the hold target and the controller's stale command — torque on holds the current pose (the firmware targets it)
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
@@ -163,7 +163,7 @@ void OpenCrSerial::send_arm_torque(bool enabled) {
   send_torque_line(enabled ? "AT,1" : "AT,0", {on, on, on, on, on});
 }
 
-void OpenCrSerial::send_arm_torque_joints(const std::array<int, 5>& on) {
+void OpenCrHardware::send_arm_torque_joints(const std::array<int, 5>& on) {
   std::string line = "AT";
   {
     // Changed joints drop their hold target — so re-enabling after moving by hand doesn't jump back (the firmware targets the current pose on enable)
@@ -177,7 +177,7 @@ void OpenCrSerial::send_arm_torque_joints(const std::array<int, 5>& on) {
   send_torque_line(line, on);
 }
 
-void OpenCrSerial::send_torque_line(const std::string& line, const std::array<int, 5>& on) {
+void OpenCrHardware::send_torque_line(const std::string& line, const std::array<int, 5>& on) {
   const bool present = arm_status().present;  // the firmware ignores AT until it has found the arm (no M lines before that)
   std::lock_guard<std::mutex> lock(torque_mutex_);
   const bool sent = write_command(line) && present;
@@ -186,29 +186,29 @@ void OpenCrSerial::send_torque_line(const std::string& line, const std::array<in
   }
 }
 
-void OpenCrSerial::send_wheel_torque(bool enabled) {
+void OpenCrHardware::send_wheel_torque(bool enabled) {
   std::lock_guard<std::mutex> lock(torque_mutex_);
   wheel_torque_ = write_command(enabled ? "T,1" : "T,0") ? (enabled ? 1 : 0) : -1;
 }
 
-std::optional<bool> OpenCrSerial::arm_torque() const {
+std::optional<bool> OpenCrHardware::arm_torque() const {
   std::lock_guard<std::mutex> lock(torque_mutex_);
   if (std::any_of(arm_torque_.begin(), arm_torque_.end(), [](int on) { return on > 0; })) return true;
   if (std::any_of(arm_torque_.begin(), arm_torque_.end(), [](int on) { return on < 0; })) return std::nullopt;
   return false;
 }
 
-std::array<int, 5> OpenCrSerial::arm_torque_joints() const {
+std::array<int, 5> OpenCrHardware::arm_torque_joints() const {
   std::lock_guard<std::mutex> lock(torque_mutex_);
   return arm_torque_;
 }
 
-std::optional<bool> OpenCrSerial::wheel_torque() const {
+std::optional<bool> OpenCrHardware::wheel_torque() const {
   std::lock_guard<std::mutex> lock(torque_mutex_);
   return wheel_torque_ < 0 ? std::nullopt : std::optional<bool>(wheel_torque_ > 0);
 }
 
-void OpenCrSerial::send_arm_reboot(const std::array<bool, 5>& joints) {
+void OpenCrHardware::send_arm_reboot(const std::array<bool, 5>& joints) {
   {
     // The controller's command is not marked stale, on purpose: a person asks for the reboot, and the firmware returns the joint slowly
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
@@ -224,16 +224,16 @@ void OpenCrSerial::send_arm_reboot(const std::array<bool, 5>& joints) {
   send_torque_line(line, on);
 }
 
-void OpenCrSerial::reboot_arm_all() {
+void OpenCrHardware::reboot_arm_all() {
   reboot_arm({true, true, true, true, true});
 }
 
-ArmStatus OpenCrSerial::arm_status() const {
+ArmStatus OpenCrHardware::arm_status() const {
   std::lock_guard<std::mutex> lock(arm_mutex_);
   return arm_status_;
 }
 
-void OpenCrSerial::send_wheels(const srf_engine::msgs::Twist& command) {
+void OpenCrHardware::send_wheels(const srf_engine::msgs::Twist& command) {
   const auto [left, right] = wheel_speeds(command, wheel_radius_, wheel_separation_, max_wheel_);
   {
     std::lock_guard<std::mutex> lock(command_mutex_);
@@ -243,7 +243,7 @@ void OpenCrSerial::send_wheels(const srf_engine::msgs::Twist& command) {
   }
 }
 
-void OpenCrSerial::tick() {
+void OpenCrHardware::tick() {
   const auto now = std::chrono::steady_clock::now();
   // Arm target hold — handled first, independent of the wheel command period.
   arm_keepalive(now);
@@ -274,7 +274,7 @@ void OpenCrSerial::tick() {
   }
 }
 
-bool OpenCrSerial::write_command(const std::string& line) {
+bool OpenCrHardware::write_command(const std::string& line) {
   std::lock_guard<std::mutex> lock(fd_mutex_);
   if (fd_ < 0) {
     return false;
@@ -288,7 +288,7 @@ bool OpenCrSerial::write_command(const std::string& line) {
   return true;
 }
 
-void OpenCrSerial::close_fd() {
+void OpenCrHardware::close_fd() {
   std::lock_guard<std::mutex> lock(fd_mutex_);
   if (fd_ >= 0) {
     srf_engine::serial::close_serial(fd_);
@@ -297,7 +297,7 @@ void OpenCrSerial::close_fd() {
   connected_.store(false);
 }
 
-void OpenCrSerial::reader_loop() {
+void OpenCrHardware::reader_loop() {
   std::string buffer;
   while (!stop_.load()) {
     int fd = -1;
@@ -388,7 +388,7 @@ void OpenCrSerial::reader_loop() {
   close_fd();
 }
 
-void OpenCrSerial::on_line(const std::string& line) {
+void OpenCrHardware::on_line(const std::string& line) {
   const auto parsed = split_line(line);
   if (!parsed) {
     bad_lines_.fetch_add(1);
@@ -472,7 +472,7 @@ void OpenCrSerial::on_line(const std::string& line) {
   // M (arm) is not used here. Unknown lines are ignored (new firmware lines don't break us).
 }
 
-std::optional<srf_engine::msgs::Imu> OpenCrSerial::consume_imu() {
+std::optional<srf_engine::msgs::Imu> OpenCrHardware::consume_imu() {
   std::lock_guard<std::mutex> lock(imu_mutex_);
   if (!pending_imu_) {
     return std::nullopt;
@@ -482,34 +482,34 @@ std::optional<srf_engine::msgs::Imu> OpenCrSerial::consume_imu() {
   return value;
 }
 
-double OpenCrSerial::left_position() const {
+double OpenCrHardware::left_position() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   return left_position_;
 }
-double OpenCrSerial::right_position() const {
+double OpenCrHardware::right_position() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   return right_position_;
 }
-double OpenCrSerial::left_velocity() const {
+double OpenCrHardware::left_velocity() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   return left_velocity_;
 }
-double OpenCrSerial::right_velocity() const {
+double OpenCrHardware::right_velocity() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   return right_velocity_;
 }
-std::optional<BoardStatus> OpenCrSerial::status() const {
+std::optional<BoardStatus> OpenCrHardware::status() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   return status_;
 }
-double OpenCrSerial::status_age() const {
+double OpenCrHardware::status_age() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   if (!status_) {
     return std::numeric_limits<double>::infinity();
   }
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - status_time_).count();
 }
-std::string OpenCrSerial::last_error() const {
+std::string OpenCrHardware::last_error() const {
   std::lock_guard<std::mutex> lock(error_mutex_);
   return last_error_;
 }

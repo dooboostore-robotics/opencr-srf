@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking**: one pattern for the names of all drivers: `OpenCrDevice` → `OpenCrBaseHardware`, `OpenCrSerial` → `OpenCrHardware`, `OpenCrImu` → `OpenCrImuSensor`, `SimulatedOpenCr` → `SimulatedOpenCrHardware`, and their files likewise (`..._hardware`, `..._sensor`); the folder `sim/` is `simulator/` (`opencr_srf/simulator/`, target `opencr_srf::simulator`, namespace `simulator`).
 - The web plugin is written in TypeScript with SWC (`viz/web/front/*.ts`) and built into one file, `artifacts/viz/web/opencr_srf.js`, served as `/opencr_srf.js` (was `/plugins/opencr.js`). It looks and works as before, and needs a srf-viz that serves `/swc.js`.
 - The texts of the viewer plugins are in `artifacts/lang/`, one file per language, and shown in the language of the viewer (see "Texts in other languages" of srf-engine).
 - `OpenCrNode` takes the app's `srf_control::ControlManager` as its second argument (`OpenCrNode(context, controls, device, …)`; it used `context.controls()`), and `OpenCrControl` is a `srf_control::Control`: hardware control moved from srf-engine to [srf-control](https://github.com/dooboostore-robotics/srf-control), a new dependency. Parameters, topics and interfaces are unchanged.

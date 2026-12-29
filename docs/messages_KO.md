@@ -2,11 +2,11 @@
 
 # 시리얼 줄과 buzzer 서비스
 
-> **요약**: `OpenCrSerial` 과 펌웨어 사이의 글 줄 (USB 시리얼, 115200 baud, ASCII, 한 줄에 하나, 칸은 쉼표로 나눔, SI 단위), 그것을 읽어 담는 구조체 둘, 그리고 `buzzer` 서비스. 펌웨어가 줄을 받아 하는 일과 오류 값은 [firmware/README.md](../firmware/README_KO.md) 에 있다.
+> **요약**: `OpenCrHardware` 과 펌웨어 사이의 글 줄 (USB 시리얼, 115200 baud, ASCII, 한 줄에 하나, 칸은 쉼표로 나눔, SI 단위), 그것을 읽어 담는 구조체 둘, 그리고 `buzzer` 서비스. 펌웨어가 줄을 받아 하는 일과 오류 값은 [firmware/README.md](../firmware/README_KO.md) 에 있다.
 
 ```mermaid
 classDiagram
-    class OpenCrDevice {
+    class OpenCrBaseHardware {
         status()
         arm_status()
         buzzer()
@@ -27,9 +27,9 @@ classDiagram
         bool success
         string message
     }
-    OpenCrDevice --> BoardStatus : S 줄
-    OpenCrDevice --> ArmStatus : M 과 F 줄
-    BuzzerRequest ..> OpenCrDevice : 앱이 buzzer() 를 부른다
+    OpenCrBaseHardware --> BoardStatus : S 줄
+    OpenCrBaseHardware --> ArmStatus : M 과 F 줄
+    BuzzerRequest ..> OpenCrBaseHardware : 앱이 buzzer() 를 부른다
     BuzzerRequest --> BuzzerResponse : 답
 ```
 
@@ -102,7 +102,7 @@ classDiagram
 
 ## 서비스 `buzzer`
 
-`opencr_srf/buzzer.hpp` 에 있고 이름은 `opencr_srf::BUZZER_SERVICE` 다. 드라이버는 정의만 한다: 서비스를 열고 `OpenCrDevice::buzzer` 를 부르는 것은 로봇 앱이다. ROS 2 에는 이런 메시지가 없다.
+`opencr_srf/buzzer.hpp` 에 있고 이름은 `opencr_srf::BUZZER_SERVICE` 다. 드라이버는 정의만 한다: 서비스를 열고 `OpenCrBaseHardware::buzzer` 를 부르는 것은 로봇 앱이다. ROS 2 에는 이런 메시지가 없다.
 
 `opencr_srf/srv/Buzzer_Request`:
 

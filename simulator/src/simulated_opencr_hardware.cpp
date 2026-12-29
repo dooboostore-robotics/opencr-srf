@@ -1,4 +1,4 @@
-#include "opencr_srf/sim/simulated_opencr.hpp"
+#include "opencr_srf/simulator/simulated_opencr_hardware.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 
 #include "srf_engine/math.hpp"
 
-namespace opencr_srf::sim {
+namespace opencr_srf::simulator {
 
 namespace {
 constexpr int kEncoderTicks = 4096;
@@ -18,21 +18,21 @@ double quantize_encoder(double angle) {
 }
 }  // namespace
 
-SimulatedOpenCr::SimulatedOpenCr(SimulatedOpenCrOptions options)
+SimulatedOpenCrHardware::SimulatedOpenCrHardware(SimulatedOpenCrOptions options)
     : srf_simulator::SimPlugin({"opencr_srf.opencr", "OpenCR (sim)", "1.0", {"DriveMount", "ArmMount"}}), options_(std::move(options)), rng_(options_.seed) {}
 
-SimulatedOpenCr::~SimulatedOpenCr() { detach(); }
+SimulatedOpenCrHardware::~SimulatedOpenCrHardware() { detach(); }
 
-void SimulatedOpenCr::initialize(srf_simulator::SimHost& /*host*/, srf_simulator::RobotSlot& robot) {
+void SimulatedOpenCrHardware::initialize(srf_simulator::SimHost& /*host*/, srf_simulator::RobotSlot& robot) {
   auto* drive = robot.mount<srf_simulator::mounts::DriveMount>();
   if (drive == nullptr) {
-    std::fprintf(stderr, "[opencr_srf::sim] the robot has no DriveMount — the board is idle\n");
+    std::fprintf(stderr, "[opencr_srf::simulator] the robot has no DriveMount — the board is idle\n");
     return;
   }
   attach(*drive, robot.mount<srf_simulator::mounts::ArmMount>());
 }
 
-void SimulatedOpenCr::attach(srf_simulator::mounts::DriveMount& drive, srf_simulator::mounts::ArmMount* arm) {
+void SimulatedOpenCrHardware::attach(srf_simulator::mounts::DriveMount& drive, srf_simulator::mounts::ArmMount* arm) {
   drive_ = &drive;
   arm_ = arm;
   drive.set_imu_callback([this](const srf_engine::msgs::Imu& imu) {
@@ -41,17 +41,17 @@ void SimulatedOpenCr::attach(srf_simulator::mounts::DriveMount& drive, srf_simul
   });
 }
 
-void SimulatedOpenCr::detach() {
+void SimulatedOpenCrHardware::detach() {
   if (drive_ != nullptr) drive_->set_imu_callback({});
   drive_ = nullptr;
   arm_ = nullptr;
 }
 
-void SimulatedOpenCr::send_wheels(const srf_engine::msgs::Twist& command) {
+void SimulatedOpenCrHardware::send_wheels(const srf_engine::msgs::Twist& command) {
   if (drive_ != nullptr) drive_->set_command(command);
 }
 
-void SimulatedOpenCr::send_arm(const std::array<double, 5>& position) {
+void SimulatedOpenCrHardware::send_arm(const std::array<double, 5>& position) {
   if (arm_ == nullptr) return;
   std::array<double, 5> fresh;
   {
@@ -61,7 +61,7 @@ void SimulatedOpenCr::send_arm(const std::array<double, 5>& position) {
   arm_->set_arm_command(std::vector<double>(fresh.begin(), fresh.end()));
 }
 
-void SimulatedOpenCr::send_arm_torque(bool enabled) {
+void SimulatedOpenCrHardware::send_arm_torque(bool enabled) {
   if (arm_ == nullptr) return;
   {
     std::lock_guard<std::mutex> lock(arm_command_mutex_);
@@ -71,23 +71,23 @@ void SimulatedOpenCr::send_arm_torque(bool enabled) {
   arm_torque_.store(enabled);
 }
 
-void SimulatedOpenCr::send_wheel_torque(bool enabled) {
+void SimulatedOpenCrHardware::send_wheel_torque(bool enabled) {
   if (drive_ == nullptr) return;
   drive_->set_wheel_torque(enabled);
   wheel_torque_.store(enabled);
 }
 
-std::optional<bool> SimulatedOpenCr::arm_torque() const { return arm_ != nullptr ? std::optional<bool>(arm_torque_.load()) : std::nullopt; }
-std::optional<bool> SimulatedOpenCr::wheel_torque() const { return drive_ != nullptr ? std::optional<bool>(wheel_torque_.load()) : std::nullopt; }
-void SimulatedOpenCr::send_arm_reboot(const std::array<bool, 5>&) {}
+std::optional<bool> SimulatedOpenCrHardware::arm_torque() const { return arm_ != nullptr ? std::optional<bool>(arm_torque_.load()) : std::nullopt; }
+std::optional<bool> SimulatedOpenCrHardware::wheel_torque() const { return drive_ != nullptr ? std::optional<bool>(wheel_torque_.load()) : std::nullopt; }
+void SimulatedOpenCrHardware::send_arm_reboot(const std::array<bool, 5>&) {}
 
-void SimulatedOpenCr::buzzer(int frequency_hz, int duration_ms) {
-  std::printf("[opencr_srf::sim] buzzer %d Hz %d ms\n", frequency_hz, duration_ms);
+void SimulatedOpenCrHardware::buzzer(int frequency_hz, int duration_ms) {
+  std::printf("[opencr_srf::simulator] buzzer %d Hz %d ms\n", frequency_hz, duration_ms);
   std::fflush(stdout);
   if (options_.buzzer) options_.buzzer(frequency_hz, duration_ms);
 }
 
-std::optional<srf_engine::msgs::Imu> SimulatedOpenCr::consume_imu() {
+std::optional<srf_engine::msgs::Imu> SimulatedOpenCrHardware::consume_imu() {
   std::lock_guard<std::mutex> lock(imu_mutex_);
   auto imu = std::move(imu_);
   imu_.reset();
@@ -120,7 +120,7 @@ std::optional<srf_engine::msgs::Imu> SimulatedOpenCr::consume_imu() {
   return imu;
 }
 
-opencr_srf::ArmStatus SimulatedOpenCr::arm_status() const {
+opencr_srf::ArmStatus SimulatedOpenCrHardware::arm_status() const {
   opencr_srf::ArmStatus status;
   if (arm_ == nullptr) return status;
   const srf_simulator::mounts::ArmState arm = arm_->arm_state();
@@ -141,18 +141,18 @@ opencr_srf::ArmStatus SimulatedOpenCr::arm_status() const {
   return status;
 }
 
-double SimulatedOpenCr::left_position() const {
+double SimulatedOpenCrHardware::left_position() const {
   if (drive_ == nullptr) return 0.0;
   return options_.noisy ? quantize_encoder(drive_->left_position()) : drive_->left_position();
 }
-double SimulatedOpenCr::right_position() const {
+double SimulatedOpenCrHardware::right_position() const {
   if (drive_ == nullptr) return 0.0;
   return options_.noisy ? quantize_encoder(drive_->right_position()) : drive_->right_position();
 }
-double SimulatedOpenCr::left_velocity() const { return drive_ != nullptr ? drive_->left_velocity() : 0.0; }
-double SimulatedOpenCr::right_velocity() const { return drive_ != nullptr ? drive_->right_velocity() : 0.0; }
+double SimulatedOpenCrHardware::left_velocity() const { return drive_ != nullptr ? drive_->left_velocity() : 0.0; }
+double SimulatedOpenCrHardware::right_velocity() const { return drive_ != nullptr ? drive_->right_velocity() : 0.0; }
 
-std::optional<opencr_srf::BoardStatus> SimulatedOpenCr::status() const {
+std::optional<opencr_srf::BoardStatus> SimulatedOpenCrHardware::status() const {
   if (drive_ == nullptr) return std::nullopt;
   opencr_srf::BoardStatus board;
   const double left = drive_->left_velocity(), right = drive_->right_velocity();
@@ -170,7 +170,7 @@ std::optional<opencr_srf::BoardStatus> SimulatedOpenCr::status() const {
   return board;
 }
 
-std::string SimulatedOpenCr::noise_summary() const {
+std::string SimulatedOpenCrHardware::noise_summary() const {
   if (!options_.noisy) return "off";
   char buffer[192];
   std::snprintf(buffer, sizeof(buffer), "encoder=%d ticks gyro sigma=%.4f rad/s bias=%.4f accel sigma=%.3f m/s^2 bias=%.3f", kEncoderTicks, gyro_.sigma,
@@ -178,4 +178,4 @@ std::string SimulatedOpenCr::noise_summary() const {
   return buffer;
 }
 
-}  // namespace opencr_srf::sim
+}  // namespace opencr_srf::simulator

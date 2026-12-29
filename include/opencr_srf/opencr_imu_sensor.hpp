@@ -7,21 +7,21 @@
 
 namespace opencr_srf {
 
-class OpenCrDevice;
+class OpenCrBaseHardware;
 
 // Sensor logic layer for OpenCR (IMU).
-// OpenCrControl owns the physical device (OpenCrSerial) lifecycle; this only reads and publishes the latest IMU.
-class OpenCrImu final : public srf_engine::sensor::Sensor {
+// OpenCrControl owns the physical device (OpenCrHardware) lifecycle; this only reads and publishes the latest IMU.
+class OpenCrImuSensor final : public srf_engine::sensor::Sensor {
  public:
   // node: the node that owns the topic's on/off switch (Node::switch_topic)
-  OpenCrImu(srf_engine::Context& context, OpenCrDevice& opencr, std::string topic = "imu",
+  OpenCrImuSensor(srf_engine::Context& context, OpenCrBaseHardware& opencr, std::string topic = "imu",
             std::string frame_id = "imu_link", std::string node = {});
 
   [[nodiscard]] bool is_connected() const override;
   bool read(double time, double period) override;
 
  private:
-  OpenCrDevice& opencr_;
+  OpenCrBaseHardware& opencr_;
   std::string topic_;
   std::string frame_id_;
   std::string node_;

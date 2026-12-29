@@ -3,7 +3,7 @@
 // Qt main thread and played with QAudioSink (only when built with Qt Multimedia — otherwise silent).
 #include <memory>
 
-namespace opencr_srf::sim {
+namespace opencr_srf::simulator {
 
 class SimulatedBuzzer {
  public:
@@ -19,4 +19,4 @@ class SimulatedBuzzer {
   std::shared_ptr<Impl> impl_;
 };
 
-}  // namespace opencr_srf::sim
+}  // namespace opencr_srf::simulator

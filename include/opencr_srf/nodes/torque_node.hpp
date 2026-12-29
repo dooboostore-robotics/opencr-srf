@@ -7,7 +7,7 @@
 #include <optional>
 #include <string>
 
-#include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
 
@@ -20,14 +20,14 @@ inline constexpr srf_engine::QoS QOS_TORQUE_STATE = [] { srf_engine::QoS qos = s
 
 class TorqueNode final : public srf_engine::Node {
  public:
-  TorqueNode(srf_engine::Context& context, OpenCrDevice& device, std::string name = "torque", std::map<std::string, srf_engine::ParamValue> parameters = {});
+  TorqueNode(srf_engine::Context& context, OpenCrBaseHardware& device, std::string name = "torque", std::map<std::string, srf_engine::ParamValue> parameters = {});
   ~TorqueNode() override;
 
  private:
   srf_engine::msgs::SetBoolResponse reply(bool wanted, std::optional<bool> now_is, const char* what);
   void publish_state();
 
-  OpenCrDevice& device_;
+  OpenCrBaseHardware& device_;
   srf_engine::Parameter<double> data_timeout_;  // 보드 상태 (S 줄, 20 Hz) 가 이보다 늙으면 unknown
 };
 

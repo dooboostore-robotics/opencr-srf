@@ -19,7 +19,7 @@
 
 #include "opencr_srf/nodes/e_stop_node.hpp"
 #include "opencr_srf/nodes/torque_node.hpp"
-#include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/node.hpp"
@@ -37,7 +37,7 @@ constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 using Joints = std::array<double, 5>;
 
 // A board that writes down what reaches its motors
-class Board final : public opencr_srf::OpenCrDevice {
+class Board final : public opencr_srf::OpenCrBaseHardware {
  public:
   std::atomic<double> speed{0.0};
   std::atomic<int> reboots{0};
@@ -699,18 +699,18 @@ SRF_TEST(e_stop_reset_does_not_look_at_the_commands_of_another_robot) {
   driven.join();
 }
 
-// Fails when OpenCrDevice or OpenCrSerial gets a new function that sends something to the board: decide there whether the E-STOP must hold it back.
+// Fails when OpenCrBaseHardware or OpenCrHardware gets a new function that sends something to the board: decide there whether the E-STOP must hold it back.
 // It moves a motor: public and not virtual, through e_stop_mutex_, then a protected send_*. It does not: add it here.
 SRF_TEST(e_stop_knows_every_way_to_the_board) {
-  const std::string device = read_file("include/opencr_srf/opencr_device.hpp");
+  const std::string device = read_file("include/opencr_srf/opencr_base_hardware.hpp");
   const std::string open_part = device.substr(0, device.find(" protected:"));
   std::set<std::string> found;
   const std::regex function("virtual void (\\w+)\\(");
   for (std::sregex_iterator it(open_part.begin(), open_part.end(), function), end; it != end; ++it) found.insert((*it)[1]);
   CHECK(found == (std::set<std::string>{"buzzer", "tick"}));
 
-  // The first word of every line OpenCrSerial builds: A · AR (send_arm, send_arm_reboot), AT · T (torque), B (buzzer), C (format_command)
-  const std::string serial = read_file("src/opencr_serial.cpp");
+  // The first word of every line OpenCrHardware builds: A · AR (send_arm, send_arm_reboot), AT · T (torque), B (buzzer), C (format_command)
+  const std::string serial = read_file("src/opencr_hardware.cpp");
   std::set<std::string> words;
   const std::regex word("\"([A-Z]{1,2})[,\"]");
   for (std::sregex_iterator it(serial.begin(), serial.end(), word), end; it != end; ++it) words.insert((*it)[1]);

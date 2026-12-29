@@ -39,7 +39,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The tests are `opencr_srf_tests`: line protocol parse/format, `OpenCrSerial` over a pseudo-terminal, `OpenCrNode` and
+The tests are `opencr_srf_tests`: line protocol parse/format, `OpenCrHardware` over a pseudo-terminal, `OpenCrNode` and
 `TorqueNode`. They need no board. With srf-viz's terminal library and `-DOPENCR_SRF_VIZ_BUILD_TESTS=ON`,
 `opencr_srf_viz_tests` checks the terminal screen.
 

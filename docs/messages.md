@@ -2,11 +2,11 @@ English · [한국어](messages_KO.md)
 
 # Serial lines and the buzzer service
 
-> **Summary**: the text lines between `OpenCrSerial` and the firmware (USB serial, 115200 baud, ASCII, one line each, fields separated by commas, SI units), the two structs they are read into, and the `buzzer` service. How the firmware acts on a line and its error values are in [firmware/README.md](../firmware/README.md).
+> **Summary**: the text lines between `OpenCrHardware` and the firmware (USB serial, 115200 baud, ASCII, one line each, fields separated by commas, SI units), the two structs they are read into, and the `buzzer` service. How the firmware acts on a line and its error values are in [firmware/README.md](../firmware/README.md).
 
 ```mermaid
 classDiagram
-    class OpenCrDevice {
+    class OpenCrBaseHardware {
         status()
         arm_status()
         buzzer()
@@ -27,9 +27,9 @@ classDiagram
         bool success
         string message
     }
-    OpenCrDevice --> BoardStatus : S line
-    OpenCrDevice --> ArmStatus : M and F lines
-    BuzzerRequest ..> OpenCrDevice : the app calls buzzer()
+    OpenCrBaseHardware --> BoardStatus : S line
+    OpenCrBaseHardware --> ArmStatus : M and F lines
+    BuzzerRequest ..> OpenCrBaseHardware : the app calls buzzer()
     BuzzerRequest --> BuzzerResponse : answer
 ```
 
@@ -102,7 +102,7 @@ Arrays of five.
 
 ## Service `buzzer`
 
-`opencr_srf/buzzer.hpp`; the name is `opencr_srf::BUZZER_SERVICE`. The driver only defines it: the robot app offers the service and calls `OpenCrDevice::buzzer`. There is no such message in ROS 2.
+`opencr_srf/buzzer.hpp`; the name is `opencr_srf::BUZZER_SERVICE`. The driver only defines it: the robot app offers the service and calls `OpenCrBaseHardware::buzzer`. There is no such message in ROS 2.
 
 `opencr_srf/srv/Buzzer_Request`:
 

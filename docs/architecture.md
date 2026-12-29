@@ -2,7 +2,7 @@ English · [한국어](architecture_KO.md)
 
 # Architecture
 
-> **Summary**: `OpenCrNode` runs one board. `OpenCrSerial` talks to the firmware in text lines: its own thread reads them, the control loop writes them. `OpenCrControl` offers the wheels and the arm to the controllers, `OpenCrImu` publishes `imu`, and `TorqueNode` lets other nodes switch the motors on and off. When the lines stop, the firmware stops the wheels by itself. Topics and parameters are in the [README](../README.md), the lines in [messages](messages.md).
+> **Summary**: `OpenCrNode` runs one board. `OpenCrHardware` talks to the firmware in text lines: its own thread reads them, the control loop writes them. `OpenCrControl` offers the wheels and the arm to the controllers, `OpenCrImuSensor` publishes `imu`, and `TorqueNode` lets other nodes switch the motors on and off. When the lines stop, the firmware stops the wheels by itself. Topics and parameters are in the [README](../README.md), the lines in [messages](messages.md).
 
 ## Parts
 
@@ -11,15 +11,15 @@ flowchart LR
     CM["ControlManager"] <--> CO
     subgraph N["OpenCrNode"]
         CO["OpenCrControl"]
-        IM["OpenCrImu"]
+        IM["OpenCrImuSensor"]
         TI["diagnostics<br/>timer"]
     end
     TN["TorqueNode"] <--> DEV
-    CO <--> DEV["OpenCrDevice"]
+    CO <--> DEV["OpenCrBaseHardware"]
     DEV --> IM
     DEV --> TI
-    DEV --- SER["OpenCrSerial"]
-    DEV -.- SIM["SimulatedOpenCr"]
+    DEV --- SER["OpenCrHardware"]
+    DEV -.- SIM["SimulatedOpenCrHardware"]
     SER <-->|text lines| FW["firmware"]
 ```
 
@@ -27,22 +27,22 @@ flowchart LR
 |---|---|---|
 | node | `OpenCrNode` | Parameters, starts the device, registers the two below, `diagnostics` |
 | hardware interface | `OpenCrControl` | Joint states and commands for srf-control |
-| sensor | `OpenCrImu` | Publishes the newest IMU line |
+| sensor | `OpenCrImuSensor` | Publishes the newest IMU line |
 | torque | `TorqueNode` | The `set_torque` services and the torque state at 20 Hz; create it yourself |
-| E-STOP | `EStopNode` | Its services and state, for any `Hardware`: `0` takes the torque away, `1` keeps it; create it yourself. The lock itself is in `OpenCrDevice` |
-| interface | `OpenCrDevice` | What all of them talk to |
-| device | `OpenCrSerial` | Serial port, wheel speeds, holding the arm target, reconnecting |
+| E-STOP | `EStopNode` | Its services and state, for any `Hardware`: `0` takes the torque away, `1` keeps it; create it yourself. The lock itself is in `OpenCrBaseHardware` |
+| interface | `OpenCrBaseHardware` | What all of them talk to |
+| device | `OpenCrHardware` | Serial port, wheel speeds, holding the arm target, reconnecting |
 | line helpers | `opencr_protocol.hpp` | Parsing and formatting, `GyroBias`; no serial port, so they are tested alone |
-| stand-in | `opencr_srf::sim::SimulatedOpenCr` | The same interface, fed by srf-simulator |
+| stand-in | `opencr_srf::simulator::SimulatedOpenCrHardware` | The same interface, fed by srf-simulator |
 | firmware | `firmware/turtlebot_opencr` | Runs the motors, has its own watchdogs |
 
 ## Threads
 
 | Thread | Runs | Notes |
 |---|---|---|
-| reader | `OpenCrSerial::reader_loop` | Waits at most 100 ms for bytes, parses the lines, opens the port again |
+| reader | `OpenCrHardware::reader_loop` | Waits at most 100 ms for bytes, parses the lines, opens the port again |
 | control loop | `ControlManager` → `OpenCrControl::read`, `write` | One thread for all controls of the app, 0.02 s each by default. `write` also sends the lines |
-| sensor loop | `context.sensors()` → `OpenCrImu::read` | One thread for all sensors of the app, every `imu_period` |
+| sensor loop | `context.sensors()` → `OpenCrImuSensor::read` | One thread for all sensors of the app, every `imu_period` |
 | callbacks of `OpenCrNode` | its strand | The diagnostics timer and parameter changes |
 | callbacks of `TorqueNode` | its strand | The two services and the 20 Hz timer |
 
@@ -56,7 +56,7 @@ A command, then the cable comes out:
 sequenceDiagram
     participant C as controllers
     participant O as OpenCrControl
-    participant S as OpenCrSerial
+    participant S as OpenCrHardware
     participant B as OpenCR
     loop 20 Hz
         B->>S: S, I and M lines
@@ -83,7 +83,7 @@ sequenceDiagram
 ```
 
 - A line that cannot be parsed is dropped and counted in `bad_lines`; an unknown line of numbers is ignored.
-- The control loop writes in every cycle, also when no controller changes the command: then the last wheel speed is sent again. So a controller must set 0 itself when its own input stops. `command_timeout` of `OpenCrSerial` only helps a program that calls `write()` and `tick()` itself; when the control loop stops, the firmware's watchdog stops the wheels.
+- The control loop writes in every cycle, also when no controller changes the command: then the last wheel speed is sent again. So a controller must set 0 itself when its own input stops. `command_timeout` of `OpenCrHardware` only helps a program that calls `write()` and `tick()` itself; when the control loop stops, the firmware's watchdog stops the wheels.
 - The arm gets nothing until a controller has written a real target and the board has reported an arm. New targets go out at most every 0.05 s.
 - Arm targets are sent again every 300 ms, even when the command source is gone. Otherwise the firmware would take the sagged pose as the new target after 1.5 s.
 - After the torque was switched or the port was opened again, the command the controller still repeats is held back, joint by joint, until it changes (`StaleArmCommand`). So the arm does not jump back to an old pose. While the port is closed, and until joint1 … joint4 have all reported their position (at start and after a reopened port), `OpenCrControl::read()` returns `false`: `JointTrajectoryController` sends nothing, a running trajectory ends as canceled and is not resumed. Without an arm it always returns `false`; the wheels do not depend on it. The wheels follow the next `cmd_vel`.

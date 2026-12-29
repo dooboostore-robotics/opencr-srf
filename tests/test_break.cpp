@@ -13,8 +13,8 @@
 #include <thread>
 #include <vector>
 #include "opencr_srf/nodes/e_stop_node.hpp"
-#include "opencr_srf/opencr_device.hpp"
-#include "opencr_srf/opencr_serial.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
+#include "opencr_srf/opencr_hardware.hpp"
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/net/net_peer.hpp"
@@ -27,7 +27,7 @@ using srf_engine::msgs::String; using srf_engine::msgs::TriggerResponse; using s
 namespace {
 using Joints = std::array<double, 5>;
 double since(Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); }
-class Board final : public opencr_srf::OpenCrDevice {
+class Board final : public opencr_srf::OpenCrBaseHardware {
  public:
   std::atomic<double> speed{0.0}; std::atomic<double> j1{NAN}; opencr_srf::ArmStatus arm; std::atomic<int> at{-1};
   void start() override {} void stop() override {} void connect() override {} void disconnect() override {}
@@ -113,7 +113,7 @@ SRF_TEST(break_hammer) {
   std::printf("  %d calls, moved while pressed %d, resets refused %d (%s), never reset %d\n", calls.load(), moved, refused, why.c_str(), stuck); CHECK(calls > 100); CHECK_EQ(0, moved); CHECK_EQ(0, stuck); c.shutdown();
 }
 SRF_TEST(break_says_on_without_a_board) {
-  srf_engine::Context c; opencr_srf::OpenCrSerial s(0.033, 0.287, "/tmp/srf-no-such-port"); opencr_srf::EStopNode node(c, s);
+  srf_engine::Context c; opencr_srf::OpenCrHardware s(0.033, 0.287, "/tmp/srf-no-such-port"); opencr_srf::EStopNode node(c, s);
   const auto r = call(c, "hardware/e_stop_trigger"); std::printf("  board connected %d, answer %d '%s'\n", s.is_connected(), r.success, r.message.c_str()); CHECK(!r.success || r.message != "E-STOP is on"); c.shutdown();
 }
 SRF_TEST(break_cable_and_torque) {
@@ -121,7 +121,7 @@ SRF_TEST(break_cable_and_torque) {
   const std::string link = "/tmp/srf-opencr-" + std::to_string(getpid());
   const auto plug = [&] { CHECK(openpty(&m, &sl, name, nullptr, nullptr) == 0); tcgetattr(sl, &a); cfmakeraw(&a); tcsetattr(sl, TCSANOW, &a); fcntl(m, F_SETFL, O_NONBLOCK); CHECK(::symlink(name, link.c_str()) == 0); };
   plug();
-  opencr_srf::OpenCrSerial s(0.033, 0.287, link); s.start(); CHECK(until([&] { return s.is_connected(); }));
+  opencr_srf::OpenCrHardware s(0.033, 0.287, link); s.start(); CHECK(until([&] { return s.is_connected(); }));
   const auto say = [&](const std::string& t) { CHECK(::write(m, t.data(), t.size()) == static_cast<ssize_t>(t.size())); };
   const auto drive = [&](double x, int n) { for (int i = 0; i < n; ++i) s.write(fwd(0.1)), s.write_arm({x, x, x, x, 0}), s.tick(), std::this_thread::sleep_for(20ms); };
   say("M,0.1,0,0,0.2,0,0,0.3,0,0,0.4,0,0,0.012,0,0\n"); CHECK(until([&] { return s.arm_status().present; })); drive(1.0, 20); (void)drain(m, 20);

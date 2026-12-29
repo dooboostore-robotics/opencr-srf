@@ -1,4 +1,4 @@
-// OpenCrSerial over a pseudo-terminal: parses S/I lines, sends C lines, and disconnect() keeps the link closed until connect().
+// OpenCrHardware over a pseudo-terminal: parses S/I lines, sends C lines, and disconnect() keeps the link closed until connect().
 #include <fcntl.h>
 #include <poll.h>
 #include <unistd.h>
@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_serial.hpp"
+#include "opencr_srf/opencr_hardware.hpp"
 #include "srf_control/control_manager.hpp"
 #include "srf_control/nodes/controller_manager_node.hpp"
 #include "srf_engine/action.hpp"
@@ -110,7 +110,7 @@ SRF_TEST(opencr_serial_pty_roundtrip) {
   (void)::fcntl(master, F_SETFL, flags | O_NONBLOCK);
   ::close(slave);
 
-  opencr_srf::OpenCrSerial opencr(0.033, 0.287, name, 115200, 0.05, 0.5, -1.0, -1.0, 7.8);
+  opencr_srf::OpenCrHardware opencr(0.033, 0.287, name, 115200, 0.05, 0.5, -1.0, -1.0, 7.8);
   opencr.start();
 
   const auto connected_deadline = std::chrono::steady_clock::now() + 2s;
@@ -176,7 +176,7 @@ SRF_TEST(opencr_serial_torque_state) {
   if (::openpty(&master, &slave, name, nullptr, nullptr) != 0) return;
   (void)::fcntl(master, F_SETFL, ::fcntl(master, F_GETFL, 0) | O_NONBLOCK);
   ::close(slave);
-  opencr_srf::OpenCrSerial opencr(0.033, 0.287, name);
+  opencr_srf::OpenCrHardware opencr(0.033, 0.287, name);
   const auto wait = [](const auto& done) {
     for (int i = 0; i < 300 && !done(); ++i) std::this_thread::sleep_for(10ms);
     return done();
@@ -231,7 +231,7 @@ SRF_TEST(opencr_serial_reopened_link_sends_no_old_command) {
   Cable cable;
   if (!cable.plug_in()) return;
 
-  opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+  opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
   opencr_srf::OpenCrControl control(opencr, 0.033, 0.287);
   const auto command = [&control](const std::string& name, double value) {
     for (const auto& c : control.export_command_interfaces())
@@ -304,7 +304,7 @@ void unplug_in_a_trajectory(bool by_topic) {
   Cable cable;
   if (!cable.plug_in()) return;
   srf_engine::Context context;
-  opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+  opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
   opencr_srf::OpenCrControl control(opencr, 0.033, 0.287);
   srf_control::ControlManager controls(context);
   CHECK(controls.add(control, "opencr", 0.02, 0.02));
@@ -382,7 +382,7 @@ SRF_TEST(opencr_serial_arm_is_not_pulled_to_zero_at_start) {
     Cable cable;
     if (!cable.plug_in()) return;
     srf_engine::Context context;
-    opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+    opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
     opencr_srf::OpenCrControl control(opencr, 0.033, 0.287);
     srf_control::ControlManager controls(context);
     CHECK(controls.add(control, "opencr", 0.02, 0.02));
@@ -417,7 +417,7 @@ SRF_TEST(opencr_serial_e_stop_stays_on_through_an_unplug) {
   for (const bool pressed_unplugged : {false, true}) {
     Cable cable;
     if (!cable.plug_in()) return;
-    opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+    opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
     opencr.start();
     CHECK(wait_for([&] { return opencr.is_connected(); }));
     CHECK(write_all_fd(cable.master, "M,0.1,0,0,0.2,0,0,0.3,0,0,0.4,0,0,0.012,0,0\n"));
@@ -458,7 +458,7 @@ SRF_TEST(opencr_serial_e_stop_stays_on_through_an_unplug) {
 SRF_TEST(opencr_serial_stops_on_the_wire) {
   Cable cable;
   if (!cable.plug_in()) return;
-  opencr_srf::OpenCrSerial opencr(0.033, 0.287, cable.port);
+  opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
   opencr.start();
   CHECK(wait_for([&] { return opencr.is_connected(); }));
   CHECK(write_all_fd(cable.master, "M,0.1,0,0,0.2,0,0,0.3,0,0,0.4,0,0,0.012,0,0\n"));

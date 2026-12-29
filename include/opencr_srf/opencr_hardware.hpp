@@ -13,7 +13,7 @@
 
 #include "srf_engine/msgs.hpp"
 
-#include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
 
 #include "opencr_srf/opencr_protocol.hpp"
 
@@ -23,15 +23,15 @@ namespace opencr_srf {
 // - write(Twist): computes wheel target speeds by inverse kinematics; tick() sends C lines at 50Hz.
 // - Reader thread: parses S (position/velocity/battery), I (IMU), E (wheel errors).
 // - No write for 0.5 s drops the last command and sends 0 (in the app too, apart from the firmware watchdog).
-class OpenCrSerial final : public OpenCrDevice {
+class OpenCrHardware final : public OpenCrBaseHardware {
  public:
-  OpenCrSerial(double wheel_radius, double wheel_separation, std::string port, int baud = 115200,
+  OpenCrHardware(double wheel_radius, double wheel_separation, std::string port, int baud = 115200,
                double command_period = 0.02, double command_timeout = 0.5, double left_dir = 1.0,
                double right_dir = 1.0, double max_wheel = 8.0);
-  ~OpenCrSerial();
+  ~OpenCrHardware();
 
-  OpenCrSerial(const OpenCrSerial&) = delete;
-  OpenCrSerial& operator=(const OpenCrSerial&) = delete;
+  OpenCrHardware(const OpenCrHardware&) = delete;
+  OpenCrHardware& operator=(const OpenCrHardware&) = delete;
 
   void start() override;
   void stop() override;

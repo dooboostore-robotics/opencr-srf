@@ -1,4 +1,4 @@
-#include "opencr_srf/sim/simulated_buzzer.hpp"
+#include "opencr_srf/simulator/simulated_buzzer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <deque>
 #include <mutex>
 
-#ifdef OPENCR_SRF_SIM_AUDIO
+#ifdef OPENCR_SRF_SIMULATOR_AUDIO
 #include <QAudioFormat>
 #include <QAudioSink>
 #include <QCoreApplication>
@@ -15,11 +15,11 @@
 #include <QMetaObject>
 #endif
 
-namespace opencr_srf::sim {
+namespace opencr_srf::simulator {
 
 namespace {
 
-#ifdef OPENCR_SRF_SIM_AUDIO
+#ifdef OPENCR_SRF_SIMULATOR_AUDIO
 constexpr int kSampleRate = 44100;
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.14159265358979323846;
@@ -89,7 +89,7 @@ class ToneStream final : public QIODevice {
 }  // namespace
 
 struct SimulatedBuzzer::Impl {
-#ifdef OPENCR_SRF_SIM_AUDIO
+#ifdef OPENCR_SRF_SIMULATOR_AUDIO
   std::shared_ptr<ToneStream> stream;
   std::unique_ptr<QAudioSink> sink;
   bool available = false;
@@ -139,7 +139,7 @@ void SimulatedBuzzer::play(int frequency_hz, int duration_ms) {
     return;
   }
   auto impl = impl_;
-#ifdef OPENCR_SRF_SIM_AUDIO
+#ifdef OPENCR_SRF_SIMULATOR_AUDIO
   QObject* context = QCoreApplication::instance();
   if (context == nullptr) {
     impl->enqueue(frequency_hz, duration_ms);
@@ -157,4 +157,4 @@ void SimulatedBuzzer::play(int frequency_hz, int duration_ms) {
 #endif
 }
 
-}  // namespace opencr_srf::sim
+}  // namespace opencr_srf::simulator

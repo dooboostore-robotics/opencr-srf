@@ -1,5 +1,5 @@
 #pragma once
-// A simulated OpenCR: the same OpenCrDevice interface as the real board, fed by srf-simulator.
+// A simulated OpenCR: the same OpenCrBaseHardware interface as the real board, fed by srf-simulator.
 //   As a simulator plugin it finds the robot's DriveMount (wheels + IMU) and, if present, ArmMount (Dynamixel arm);
 //   a tool can attach() them directly. It adds what the real board does on top of the robot's true values:
 //   4096-tick encoder quantisation, gyro/accel noise with a random-walk bias (and the yaw error it integrates),
@@ -15,13 +15,13 @@
 #include <random>
 #include <string>
 
-#include "opencr_srf/opencr_device.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
 #include "opencr_srf/opencr_protocol.hpp"
 #include "srf_simulator/mounts/arm_mount.hpp"
 #include "srf_simulator/mounts/drive_mount.hpp"
 #include "srf_simulator/sim_plugin.hpp"
 
-namespace opencr_srf::sim {
+namespace opencr_srf::simulator {
 
 struct SimulatedOpenCrOptions {
   bool noisy = true;
@@ -29,10 +29,10 @@ struct SimulatedOpenCrOptions {
   std::function<void(int frequency_hz, int duration_ms)> buzzer;  // e.g. SimulatedBuzzer::play (empty: only printed)
 };
 
-class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simulator::SimPlugin {
+class SimulatedOpenCrHardware final : public opencr_srf::OpenCrBaseHardware, public srf_simulator::SimPlugin {
  public:
-  explicit SimulatedOpenCr(SimulatedOpenCrOptions options = {});
-  ~SimulatedOpenCr() override;
+  explicit SimulatedOpenCrHardware(SimulatedOpenCrOptions options = {});
+  ~SimulatedOpenCrHardware() override;
 
   // srf_simulator::SimPlugin: needs the robot's DriveMount, uses its ArmMount when it has one
   void initialize(srf_simulator::SimHost& host, srf_simulator::RobotSlot& robot) override;  // attaches to that robot's mount
@@ -40,7 +40,7 @@ class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simula
   void attach(srf_simulator::mounts::DriveMount& drive, srf_simulator::mounts::ArmMount* arm);
   void detach();
 
-  // opencr_srf::OpenCrDevice
+  // opencr_srf::OpenCrBaseHardware
   void start() override { connected_.store(true); }
   void stop() override { connected_.store(false); }
   void connect() override { connected_.store(true); }
@@ -96,9 +96,9 @@ class SimulatedOpenCr final : public opencr_srf::OpenCrDevice, public srf_simula
   std::chrono::steady_clock::time_point started_{std::chrono::steady_clock::now()};
   std::atomic<bool> arm_torque_{true}, wheel_torque_{true};  // the firmware switches both on at boot
   std::mutex arm_command_mutex_;
-  opencr_srf::StaleArmCommand stale_arm_;  // arm_command_mutex_ — as OpenCrSerial: the controller's old command must not pull a re-enabled arm back
+  opencr_srf::StaleArmCommand stale_arm_;  // arm_command_mutex_ — as OpenCrHardware: the controller's old command must not pull a re-enabled arm back
   mutable std::mutex imu_mutex_;
   std::optional<srf_engine::msgs::Imu> imu_;
 };
 
-}  // namespace opencr_srf::sim
+}  // namespace opencr_srf::simulator

@@ -38,11 +38,11 @@ OpenMANIPULATOR-X 팔을 얹은 TurtleBot3 (Waffle Pi) 베이스를 대상으로
 | 계층 | 클래스 | 하는 일 |
 |---|---|---|
 | **노드** | `opencr_srf::OpenCrNode` | **직접 만드는 건 이것 하나뿐이다.** 보드 연결을 시작하고, 하드웨어 인터페이스를 앱의 `srf_control::ControlManager` ([srf-control](https://github.com/dooboostore-robotics/srf-control)) 에, IMU 를 `context.sensors()` 에 등록하며, 소멸될 때 등록을 해제한다. srf 파라미터로 설정한다. |
-| 장치 | `opencr_srf::OpenCrSerial` | 펌웨어와의 USB 시리얼 연결: 역기구학으로 계산한 바퀴 속도, 팔 목표값, 토크, 재부팅, 부저. 읽기 스레드가 상태·IMU·오류를 파싱하고, 케이블이 빠지면 다시 연결한다. |
-| 장치 인터페이스 | `opencr_srf::OpenCrDevice` | 노드들이 대화하는 상대다. 이걸 구현하면 시뮬레이터 대역을 끼울 수 있다. |
+| 장치 | `opencr_srf::OpenCrHardware` | 펌웨어와의 USB 시리얼 연결: 역기구학으로 계산한 바퀴 속도, 팔 목표값, 토크, 재부팅, 부저. 읽기 스레드가 상태·IMU·오류를 파싱하고, 케이블이 빠지면 다시 연결한다. |
+| 장치 인터페이스 | `opencr_srf::OpenCrBaseHardware` | 노드들이 대화하는 상대다. 이걸 구현하면 시뮬레이터 대역을 끼울 수 있다. |
 | 라인 프로토콜 | `opencr_protocol.hpp` | 펌웨어 텍스트 라인을 파싱·포맷하는 순수 함수, 자이로 바이어스 추적, 오래된 팔 명령 필터. 단위 테스트가 있다. |
 | 제어 노드 | `opencr_srf::OpenCrControl` | 아래의 관절 상태·명령 인터페이스를 내보내는 `srf_control::Control` (ros2_control 스타일 하드웨어 인터페이스). |
-| 센서 노드 | `opencr_srf::OpenCrImu` | `srf_engine::msgs::Imu` 를 내는 `srf_engine::sensor::Sensor`. |
+| 센서 노드 | `opencr_srf::OpenCrImuSensor` | `srf_engine::msgs::Imu` 를 내는 `srf_engine::sensor::Sensor`. |
 | 펌웨어 | `firmware/` | OpenCR 보드용 Arduino 스케치와 빌드/업로드 스크립트 — [firmware/README.md](firmware/README_KO.md) 참고. |
 
 ## 흐름
@@ -51,7 +51,7 @@ OpenMANIPULATOR-X 팔을 얹은 TurtleBot3 (Waffle Pi) 베이스를 대상으로
 flowchart LR
     CT["controller<br/>(srf-control)"] <-->|"명령 · 관절 상태"| N["OpenCrNode"]
     T["TorqueNode"] --> D
-    N <--> D["OpenCrSerial"]
+    N <--> D["OpenCrHardware"]
     D <-->|"USB, 텍스트 줄"| B["OpenCR<br/>firmware/"]
     B <--> M["바퀴 · 팔<br/>IMU · 부저"]
     S["시뮬레이터"] -.-> N
@@ -137,7 +137,7 @@ flowchart LR
 
 누르기는 지도 저장 같은 이 App 의 다른 서비스를 기다리지 않는다.
 
-잠금은 모든 노드의 아래, `OpenCrDevice` 에 있다. `write` · `write_arm` · `reboot_arm` 과 `set_*_torque` 셋이 이것을 지나야 보드로 간다 (`send_wheels` · `send_arm` · …). 직접 만든 장치는 `send_*` 를 구현한다. 보드로 가는 함수를 더하면서 E-STOP 이 걸렸을 때 어떻게 할지 정하지 않으면 `tests/test_e_stop.cpp` 가 떨어진다.
+잠금은 모든 노드의 아래, `OpenCrBaseHardware` 에 있다. `write` · `write_arm` · `reboot_arm` 과 `set_*_torque` 셋이 이것을 지나야 보드로 간다 (`send_wheels` · `send_arm` · …). 직접 만든 장치는 `send_*` 를 구현한다. 보드로 가는 함수를 더하면서 E-STOP 이 걸렸을 때 어떻게 할지 정하지 않으면 `tests/test_e_stop.cpp` 가 떨어진다.
 
 **소프트웨어다.** 앱과 USB 가 살아 있어야 하고, 앱을 다시 켜면 풀려 있다. 보드는 들은 대로 있다: E-STOP 이 걸린 채 앱이 다시 켜지면, E-STOP 을 한 번 눌렀다 풀 때까지 바퀴와 팔에 토크가 없다. 그래서 앱은 켜질 때 토크를 켜면 안 된다: 보드가 켜질 때 스스로 켠다. 로봇이 답하지 않으면 보드의 전원 스위치로 끈다. 명령이 끊기면 펌웨어가 0.5 초 뒤 바퀴를 세우고, 1.5 초 뒤 팔이 지금 자세를 지키게 한다.
 
@@ -198,7 +198,7 @@ ctest --test-dir build --output-on-failure
 SRF_TEST_FILTER=pty ./build/opencr_srf_tests
 ```
 
-실제 시리얼 코드(`OpenCrSerial`)를 보드 역할을 하는 의사 터미널(pseudo-terminal)에 연결해 돌린다: 연결하고, 상태 라인(바퀴 위치, 배터리)과 IMU 라인을 파싱하고, 바퀴 명령을 보내고, 연결을 끊었다가 다시 연결한다. `[ OK ] opencr_serial_pty_roundtrip` 과 `all tests passed (1 ran)` 이 나와야 한다. 실제 로봇에서는 [펌웨어](firmware/README_KO.md)를 굽고, [udev 규칙](#고정-장치-이름-udev)을 설정한 뒤, [srf 프로젝트에서 사용하기](#srf-프로젝트에서-사용하기)에 나온 대로 `OpenCrSerial` 로 노드를 만든다.
+실제 시리얼 코드(`OpenCrHardware`)를 보드 역할을 하는 의사 터미널(pseudo-terminal)에 연결해 돌린다: 연결하고, 상태 라인(바퀴 위치, 배터리)과 IMU 라인을 파싱하고, 바퀴 명령을 보내고, 연결을 끊었다가 다시 연결한다. `[ OK ] opencr_serial_pty_roundtrip` 과 `all tests passed (1 ran)` 이 나와야 한다. 실제 로봇에서는 [펌웨어](firmware/README_KO.md)를 굽고, [udev 규칙](#고정-장치-이름-udev)을 설정한 뒤, [srf 프로젝트에서 사용하기](#srf-프로젝트에서-사용하기)에 나온 대로 `OpenCrHardware` 로 노드를 만든다.
 
 ### 7. 내 프로젝트에서 사용하기
 
@@ -249,14 +249,14 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 
 ```cpp
 #include "opencr_srf/nodes/opencr_node.hpp"
-#include "opencr_srf/opencr_serial.hpp"
+#include "opencr_srf/opencr_hardware.hpp"
 #include "srf_control/control_manager.hpp"
 #include "srf_engine/sensor/sensor_manager.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
 srf_control::ControlManager controls(context);   // 읽기 · 쓰기 루프: node 보다 먼저 만든다
 opencr_srf::OpenCrNode opencr(context, controls,
-    std::make_unique<opencr_srf::OpenCrSerial>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
+    std::make_unique<opencr_srf::OpenCrHardware>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
 // controller 들(srf_control::ControllerManagerNode)이 opencr.control() 의 interface 를 claim 한 뒤, 루프를 한 번 시작:
 context.sensors().start();
 controls.start();
@@ -274,7 +274,7 @@ controls.start();
 
 노드는 보드 상태를 1초마다 `diagnostics` 로 낸다: 연결 여부, 포트, 잘못된 라인 수, 오류 수, 마지막 오류, 상태 경과 시간, 배터리, 바퀴 온도와 전류, 가동 시간. 여기의 오류는 바퀴와 보내기의 것이고, 팔 모터의 오류는 `arm_status().error` 에 있다. 팔이 없으면 잘못된 라인 수가 5초마다 하나씩 는다: 펌웨어가 팔을 찾는 중이라고 알리는 줄을 드라이버가 읽지 않기 때문이다.
 
-`OpenCrSerial(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
+`OpenCrHardware(wheel_radius, wheel_separation, port, baud, command_period, command_timeout, left_dir, right_dir, max_wheel)`:
 
 | 인자 | 기본값 | 의미 |
 |---|---|---|
@@ -319,13 +319,13 @@ target_link_libraries(my_viz_web PRIVATE opencr_srf::viz_web)   # 또는 opencr_
 
 ## 시뮬레이터
 
-물리 엔진 위에 `opencr_srf::OpenCrDevice` 를 구현하고, 그 참조를 같은 `OpenCrNode` 에 넘긴다 (`OpenCrNode node(context, controls, my_sim_board);` — 빌려 쓰는 것이지 소유하지 않음). controller, odometry 와 그 위의 모든 것이 실제 로봇과 똑같은 인터페이스를 보게 된다.
+물리 엔진 위에 `opencr_srf::OpenCrBaseHardware` 를 구현하고, 그 참조를 같은 `OpenCrNode` 에 넘긴다 (`OpenCrNode node(context, controls, my_sim_board);` — 빌려 쓰는 것이지 소유하지 않음). controller, odometry 와 그 위의 모든 것이 실제 로봇과 똑같은 인터페이스를 보게 된다.
 
-`sim/` 에 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) 용으로 그런 보드가 있다: `opencr_srf::sim::SimulatedOpenCr` (`opencr_srf/sim/simulated_opencr.hpp`), 로봇의 `DriveMount` 와, 있으면 `ArmMount` 를 쓰는 시뮬레이터 플러그인이다. 엔코더 눈금, IMU 잡음과 바이어스, 모터 전류를 더한다.
+`simulator/` 에 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) 용으로 그런 보드가 있다: `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/simulated_opencr_hardware.hpp`), 로봇의 `DriveMount` 와, 있으면 `ArmMount` 를 쓰는 시뮬레이터 플러그인이다. 엔코더 눈금, IMU 잡음과 바이어스, 모터 전류를 더한다.
 
 ```cmake
-add_subdirectory(<path>/opencr-srf/sim ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_sim)  # srf-simulator 뒤에
-target_link_libraries(my_simulator PRIVATE opencr_srf::sim)   # 부저를 스피커로 들으려면 + opencr_srf::sim_audio (Qt 6 Multimedia)
+add_subdirectory(<path>/opencr-srf/simulator ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_simulator)  # srf-simulator 뒤에
+target_link_libraries(my_simulator PRIVATE opencr_srf::simulator)   # 부저를 스피커로 들으려면 + opencr_srf::simulator_audio (Qt 6 Multimedia)
 ```
 
 | `SimulatedOpenCrOptions` | 기본값 | 의미 |
@@ -341,13 +341,13 @@ target_link_libraries(my_simulator PRIVATE opencr_srf::sim)   # 부저를 스피
 ## 디렉터리 구조
 
 ```
-include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_device.hpp  opencr_protocol.hpp  opencr_serial.hpp  opencr_control.hpp  opencr_imu.hpp
-src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_serial.cpp  opencr_control.cpp  opencr_imu.cpp
-tests/               test_opencr.cpp  test_opencr_serial.cpp  test_opencr_node.cpp
+include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_base_hardware.hpp  opencr_protocol.hpp  opencr_hardware.hpp  opencr_control.hpp  opencr_imu_sensor.hpp
+src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_hardware.cpp  opencr_control.cpp  opencr_imu_sensor.cpp
+tests/               test_opencr.cpp  test_opencr_hardware.cpp  test_opencr_node.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules
 docs/                architecture.md  messages.md
-sim/                 srf-simulator 용 시뮬 OpenCR 과 부저 — "시뮬레이터" 참고
+simulator/                 srf-simulator 용 시뮬 OpenCR 과 부저 — "시뮬레이터" 참고
 viz/                 viewer plugins: core/ (공통) qt/ tui/ web/ tests/ — see "Viewer plugins"
 ```
 

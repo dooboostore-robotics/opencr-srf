@@ -3,8 +3,8 @@
 #include <utility>
 
 #include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_device.hpp"
-#include "opencr_srf/opencr_imu.hpp"
+#include "opencr_srf/opencr_base_hardware.hpp"
+#include "opencr_srf/opencr_imu_sensor.hpp"
 #include "srf_control/control_manager.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/util/strings.hpp"
@@ -19,17 +19,17 @@ void add_value(srf_engine::msgs::DiagnosticStatus& status, std::string key, std:
 }
 }  // namespace
 
-OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrDevice> device, std::string name,
+OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, std::unique_ptr<OpenCrBaseHardware> device, std::string name,
                        std::map<std::string, srf_engine::ParamValue> parameters)
     : OpenCrNode(context, controls, *device, std::move(name), std::move(parameters)) {
   owned_ = std::move(device);
 }
 
-OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrDevice& device, std::string name,
+OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager& controls, OpenCrBaseHardware& device, std::string name,
                        std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)), controls_(controls), device_(device) {
   // 주기는 바꾸면 control/imu 를 그 주기로 다시 등록한다 — 둘 다 start/stop 이 없어 시리얼 장치는 다시 열지 않는다.
-  // 바퀴 반지름 · 간격은 읽기 전용: 시리얼 장치 (OpenCrSerial) 가 켤 때 받은 자기 값으로 바퀴 명령을 내서, 노드 값만 바꾸면
+  // 바퀴 반지름 · 간격은 읽기 전용: 시리얼 장치 (OpenCrHardware) 가 켤 때 받은 자기 값으로 바퀴 명령을 내서, 노드 값만 바꾸면
   // 실제 바퀴 속도와 오도메트리가 조용히 어긋난다 — 보정은 다시 켜서. IMU 토픽 · 프레임도 켤 때 박혀 읽기 전용
   const double wheel_radius = declare_parameter<double>("wheel_radius", 0.033, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}, positive);
   const double wheel_separation = declare_parameter<double>("wheel_separation", 0.287, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}, positive);
@@ -64,7 +64,7 @@ OpenCrNode::OpenCrNode(srf_engine::Context& context, srf_control::ControlManager
   switch_topic(imu_topic, {.parameter = "enable_imu", .warning = "EKF · SLAM 이 자세를 못 받는다"});
   device_.start();
   control_ = std::make_unique<OpenCrControl>(device_, wheel_radius, wheel_separation);
-  imu_ = std::make_unique<OpenCrImu>(context, device_, resolve_name(imu_topic), imu_frame, this->name());  // 센서는 Context 로 바로 발행한다: 이름 바꾸기 (remappings) 를 여기서 푼다
+  imu_ = std::make_unique<OpenCrImuSensor>(context, device_, resolve_name(imu_topic), imu_frame, this->name());  // 센서는 Context 로 바로 발행한다: 이름 바꾸기 (remappings) 를 여기서 푼다
   if (!controls_.add(*control_, this->name() + "/control", read_period_.value(), write_period_.value())) {
     logger().warn("OpenCrNode: could not register control '%s/control'", this->name().c_str());
   }

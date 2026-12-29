@@ -40,10 +40,10 @@ struct BoardStatus {
 // The answer of the services that switch the torque when a stop forbids it (the viewers translate it)
 inline constexpr const char* TORQUE_REFUSED = "Not while the E-STOP is on: reset it first";
 
-// Device interface shared by the real OpenCrSerial and the simulator OpenCR.
+// Device interface shared by the real OpenCrHardware and the simulator OpenCR.
 // Everything that moves a motor or lets one go (write, write_arm, reboot_arm, set_*_torque) passes the lock of the E-STOP here and only then reaches the board (the send_* functions).
 // A new function that moves a motor goes the same way: public here, send_* below (tests/test_e_stop.cpp fails otherwise).
-class OpenCrDevice : public srf_engine::hardware::Hardware {
+class OpenCrBaseHardware : public srf_engine::hardware::Hardware {
  public:
   void write(const srf_engine::msgs::Twist& command);
   void write_arm(const std::array<double, 5>& position);  // NaN = hold that joint
