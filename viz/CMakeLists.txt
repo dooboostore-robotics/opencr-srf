@@ -8,7 +8,7 @@
 if(TARGET srf_viz::core AND NOT TARGET opencr_srf_viz_core)
   add_library(opencr_srf_viz_core STATIC core/opencr_report.cpp)
   add_library(opencr_srf::viz_core ALIAS opencr_srf_viz_core)
-  target_include_directories(opencr_srf_viz_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_include_directories(opencr_srf_viz_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)  # opencr_srf/battery_percent.hpp (header-only)
   target_link_libraries(opencr_srf_viz_core PUBLIC srf_viz::core)
   target_compile_options(opencr_srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()

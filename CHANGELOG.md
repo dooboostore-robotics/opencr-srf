@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `battery_percent(volts)` (`opencr_srf/battery_percent.hpp`) tells how full the battery is; the viewers use it. The battery of the simulated board sags by 0.2 V at full speed, not by 2 V.
 - **Breaking**: `OpenCrNode` takes no `ControlManager`: it registers the wheels, the arm and the IMU with `context.devices()`. The library needs only srf-engine; srf-control is for the tests.
 - **Breaking**: one pattern for the names of all drivers: `OpenCrDevice` → `OpenCrBaseHardware`, `OpenCrSerial` → `OpenCrHardware`, `OpenCrImu` → `OpenCrImuSensor`, `SimulatedOpenCr` → `SimulatedOpenCrHardware`, and their files likewise (`..._hardware`, `..._sensor`); the folder `sim/` is `simulator/` (`opencr_srf/simulator/`, target `opencr_srf::simulator`, namespace `simulator`).
 - The web plugin is written in TypeScript with SWC (`viz/web/front/*.ts`) and built into one file, `artifacts/viz/web/opencr_srf.js`, served as `/opencr_srf.js` (was `/plugins/opencr.js`). It looks and works as before, and needs a srf-viz that serves `/swc.js`.

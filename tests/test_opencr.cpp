@@ -2,6 +2,7 @@
 #include <cmath>
 #include <string>
 
+#include "opencr_srf/battery_percent.hpp"
 #include "opencr_srf/opencr_protocol.hpp"
 #include "test_framework.hpp"
 
@@ -43,7 +44,10 @@ SRF_TEST(opencr_protocol_parse_and_format) {
     CHECK_NEAR(1.0, status->left_position, 1e-12);
     CHECK_NEAR(4.0, status->right_velocity, 1e-12);
     CHECK(std::isnan(status->battery_voltage));
+    CHECK(std::isnan(opencr_srf::battery_percent(status->battery_voltage)));
   }
+  CHECK_NEAR(50.0, opencr_srf::battery_percent(11.1), 1e-9);
+  CHECK(opencr_srf::battery_percent(9.0) == 0.0 && opencr_srf::battery_percent(13.0) == 100.0);
   const auto imu = opencr_srf::parse_imu({0.1, 0.2, 0.3, 0.0, 0.0, 9.81, 1.0, 0.0, 0.0, 0.0});
   CHECK(imu.has_value());
   if (imu) {

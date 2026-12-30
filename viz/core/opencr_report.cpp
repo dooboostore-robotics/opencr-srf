@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 
+#include "opencr_srf/battery_percent.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/models/diagnostics/device_status.hpp"
 #include "srf_viz/core/models/diagnostics/diagnostics_row.hpp"
@@ -25,9 +26,8 @@ srf_viz::core::Lines OpenCrReport::lines() const {
     volts = std::stod(get("battery"));
   } catch (const std::exception&) {
   }
-  // 3S Li-ion: 대략 9.6 V (0 %) … 12.6 V (100 %)
   const Tone battery = volts < 0 ? Tone::Dim : volts < 10.35 ? Tone::Error : volts < 11.1 ? Tone::Warn : Tone::Normal;
-  const double charge = volts < 0 ? std::numeric_limits<double>::quiet_NaN() : (volts - 9.6) / 3.0;
+  const double charge = volts < 0 ? std::numeric_limits<double>::quiet_NaN() : battery_percent(volts) / 100.0;
   const std::string last_error = get("last_error");
   const auto row = [&lines](std::string label, std::string value, Tone tone = Tone::Normal) {
     lines.push_back({.text = std::move(label), .tone = tone, .bold = tone != Tone::Dim, .value = std::move(value)});

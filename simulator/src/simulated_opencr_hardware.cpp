@@ -165,7 +165,7 @@ std::optional<opencr_srf::BoardStatus> SimulatedOpenCrHardware::status() const {
   board.right_current = 0.18 + std::abs(right) * 0.55;
   board.left_temperature = 29.0 + load * 4.0;
   board.right_temperature = 29.0 + load * 4.0;
-  board.battery_voltage = std::clamp(12.4 - load * 0.12, 10.5, 12.6);
+  board.battery_voltage = std::clamp(12.4 - load * 0.01, 10.5, 12.6);
   board.uptime_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started_).count();
   return board;
 }

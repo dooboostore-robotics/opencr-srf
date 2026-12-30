@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 
+#include "opencr_srf/battery_percent.hpp"
 #include "opencr_srf/buzzer.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
@@ -51,10 +52,7 @@ QString colored(const char* color, const QString& body) { return QString("<span 
 
 const char* level_color(int level) { return level <= 0 ? "#54d18c" : level == 1 ? "#ffb36b" : "#ff6b6b"; }
 
-// 3S Li-ion, roughly 9.6 V (0 %) … 12.6 V (100 %). Sags under load, so a hint only.
-int battery_percent(double volts) {
-  return std::isfinite(volts) ? static_cast<int>(std::clamp(std::lround((volts - 9.6) / 3.0 * 100.0), 0L, 100L)) : -1;
-}
+int percent_of(double volts) { return std::isfinite(volts) ? static_cast<int>(std::lround(opencr_srf::battery_percent(volts))) : -1; }
 
 }  // namespace
 
@@ -172,7 +170,7 @@ void OpenCrQtPlugin::refresh() {
   status_->setText(colored(level_color(status->level), QString::fromStdString(status->message.empty() ? "-" : status->message).toHtmlEscaped()));
 
   const double volts = number(values, "battery");
-  const int percent = battery_percent(volts);
+  const int percent = percent_of(volts);
   battery_->setText(colored(percent < 0 ? "#ffb36b" : percent < 25 ? "#ff6b6b" : percent < 50 ? "#ffb36b" : "#54d18c",
                             QString("<b>%1 V</b>%2").arg(fixed(volts, 2), percent < 0 ? QString() : QString(" (≈%1%)").arg(percent))));
   temperature_->setText(QString("<b>L %1℃ · R %2℃</b>").arg(fixed(number(values, "left_temperature"), 0), fixed(number(values, "right_temperature"), 0)));
