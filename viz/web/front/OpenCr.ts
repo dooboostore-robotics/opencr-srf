@@ -1,4 +1,4 @@
-// <srf-opencr>: what the board says about itself, as index.ts hands it over, and the buzzer. The beep goes out through beep
+// <opencr-srf-panel>: what the board says about itself, as OpenCrPlugin hands it over, and the buzzer. The beep goes out through beep
 import { elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBody, query } from '@dooboostore/simple-web-component';
 import { say, t } from 'srf-viz/i18n';
 import { setLevel } from 'srf-viz/util';
@@ -21,7 +21,7 @@ const batteryPercent = (volts: number) => (Number.isFinite(volts) ? Math.max(0, 
 const fixed = (value: number, digits: number) => (Number.isFinite(value) ? value.toFixed(digits) : '-');
 
 export default (w: Window) => {
-  const tagName = 'srf-opencr';
+  const tagName = 'opencr-srf-panel';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -37,9 +37,9 @@ export default (w: Window) => {
       const row = (name: string, label: SrfViz.Said) => `<div class="field"><label>${label}</label><div class="value" data-value="${name}"></div></div>`;
       return `
         <style>
-          srf-opencr { display: contents; }
-          srf-opencr :is([data-value=battery], [data-value=temperature], [data-value=current], [data-value=error]) { font-weight: 600; }
-          srf-opencr input { width: 72px; }
+          opencr-srf-panel { display: contents; }
+          opencr-srf-panel :is([data-value=battery], [data-value=temperature], [data-value=current], [data-value=error]) { font-weight: 600; }
+          opencr-srf-panel input { width: 72px; }
         </style>
         ${row('status', t('opencr-srf.opencr.status'))}
         ${row('battery', t('opencr-srf.common.battery'))}
