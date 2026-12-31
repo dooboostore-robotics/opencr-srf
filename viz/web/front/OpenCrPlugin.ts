@@ -2,7 +2,7 @@ import { DeviceStatus } from 'srf-viz/device_status';
 import defineOpenCr, { type OpenCr } from './OpenCr.ts';
 
 export type OpenCrHost = {
-  onTopic(name: 'diagnostics', callback: (message: SrfViz.Messages[10]) => void): () => void;
+  subscribe(name: 'diagnostics', callback: (message: SrfViz.Messages[10]) => void): () => void;
   /** the gateway's "buzzer" RPC → the robot's buzzer service. Only when the app offers it */
   beep?(frequency: string, duration: string): Promise<unknown>;
 } & SrfViz.Host;
