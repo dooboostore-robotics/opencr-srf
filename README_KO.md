@@ -295,7 +295,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger   # → /dev/opencr
 
 *시뮬레이션 보드를 보는 웹 패널: 배터리 · 온도 · 전류는 시뮬레이터가 만든 값이다.*
 
-[srf-viz](https://github.com/dooboostore-robotics/srf-viz) 뷰어(Qt, 터미널, 웹)용 선택 패널로, `OpenCrNode` 가 내는 보드의 `diagnostics` 상태를 보여 준다: 레벨과 메시지, **배터리 전압 (3S 팩 기준 ≈ %), 바퀴 온도와 전류, 마지막 오류**, 링크 카운터, 가동 시간. 3초 동안 아무것도 오지 않으면 "no data" 로 표시한다. Qt 와 웹 패널에는 로봇의 `buzzer` 서비스(`opencr_srf::BuzzerRequest`, `opencr_srf/buzzer.hpp`)를 호출하는 **Beep** 버튼도 있다 (웹 뷰어에서는 `host.beep` → gateway 의 `buzzer` RPC 를 거침). 로봇 앱이 그런 서비스를 제공하지 않으면 아무 일도 하지 않는다. Beep 말고는 토픽만 읽고 장치에는 손대지 않으므로, 다른 머신의 뷰어에서도 동작한다.
+[srf-viz](https://github.com/dooboostore-robotics/srf-viz) 뷰어(Qt, 터미널, 웹)용 선택 패널로, `OpenCrNode` 가 내는 보드의 `diagnostics` 상태를 보여 준다: 레벨과 메시지, **배터리 전압 (3S 팩 기준 ≈ %), 바퀴 온도와 전류, 마지막 오류**, 링크 카운터, 가동 시간. 3초 동안 아무것도 오지 않으면 "no data" 로 표시한다. Qt 와 웹 패널에는 로봇의 `buzzer` 서비스(`opencr_srf::BuzzerRequest`, `opencr_srf/buzzer.hpp`)를 호출하는 **Beep** 버튼도 있다 (웹 뷰어에서는 `host.beep` → gateway 의 `buzzer` RPC 를 거침. 뷰어 앱이 `opencr_srf::viz::add_buzzer_service(web.rpc(), app.context());` 로 더한다). 로봇 앱이 그런 서비스를 제공하지 않으면 아무 일도 하지 않는다. Beep 말고는 토픽만 읽고 장치에는 손대지 않으므로, 다른 머신의 뷰어에서도 동작한다.
 
 | 뷰어 | 라이브러리 (`viz/`) | 뷰어 main 에서 등록 | Plugin id |
 |---|---|---|---|
