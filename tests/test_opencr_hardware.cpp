@@ -12,14 +12,17 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
-#include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_hardware.hpp"
+#include "opencr_srf/devices/control/opencr_control.hpp"
+#include "opencr_srf/hardware/opencr_hardware.hpp"
 #include "srf_engine/device/device_manager.hpp"
-#include "srf_control/nodes/controller_manager_node.hpp"
+#include "srf_control/nodes/diff_drive_controller_node.hpp"
+#include "srf_control/nodes/forward_command_controller_node.hpp"
+#include "srf_control/nodes/joint_trajectory_controller_node.hpp"
 #include "srf_engine/action/action_client.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs/control_msgs.hpp"
@@ -313,20 +316,10 @@ void unplug_in_a_trajectory(bool by_topic) {
   CHECK(wait_for([&] { return opencr.arm_status().present; }));
   CHECK(control.read(0.0, 0.02));
   const std::vector<std::string> joints{"joint1", "joint2", "joint3", "joint4"};
-  srf_control::ControllerManagerNode manager(
-      context, "controller_manager",
-      {{"controller_plugins", std::vector<std::string>{"arm_controller", "diff_drive_controller", "arm_command_controller"}},
-       {"arm_controller.command_topic", std::string(by_topic ? "arm_joint_command" : "")},
-       {"arm_command_controller.type", std::string("forward_command_controller/ForwardCommandController")},
-       {"arm_command_controller.joints", joints},
-       {"arm_command_controller.auto_activate", by_topic},
-       {"arm_controller.type", std::string("joint_trajectory_controller/JointTrajectoryController")},
-       {"arm_controller.joints", joints},
-       {"diff_drive_controller.type", std::string("diff_drive_controller/DiffDriveController")},
-       {"diff_drive_controller.wheel_separation", 0.287},
-       {"diff_drive_controller.wheel_radius", 0.033}},
-      control);
-  context.devices().set_control_hook([&manager](double time, double period) { manager.update(time, period); }, 0.01);
+  srf_control::JointTrajectoryControllerNode arm(context, control, "arm_controller", {{"joints", joints}, {"command_topic", std::string(by_topic ? "arm_joint_command" : "")}});
+  srf_control::DiffDriveControllerNode wheels(context, control, "diff_drive_controller", {{"wheel_separation", 0.287}, {"wheel_radius", 0.033}});
+  std::optional<srf_control::ForwardCommandControllerNode> commands;
+  if (by_topic) commands.emplace(context, control, "arm_command_controller", std::map<std::string, srf_engine::ParamValue>{{"joints", joints}});
   CHECK(context.devices().start());
 
   srf_engine::ActionClient<Goal, srf_engine::msgs::control::FollowJointTrajectoryFeedback, Result> client(
@@ -384,13 +377,7 @@ SRF_TEST(opencr_serial_arm_is_not_pulled_to_zero_at_start) {
     opencr_srf::OpenCrHardware opencr(0.033, 0.287, cable.port);
     opencr_srf::OpenCrControl control(opencr, 0.033, 0.287);
     CHECK(context.devices().add(control, "opencr", 0.02, 0.02));
-    srf_control::ControllerManagerNode manager(
-        context, "controller_manager",
-        {{"controller_plugins", std::vector<std::string>{"arm_controller"}},
-         {"arm_controller.type", std::string("joint_trajectory_controller/JointTrajectoryController")},
-         {"arm_controller.joints", std::vector<std::string>{"joint1", "joint2", "joint3", "joint4"}}},
-        control);
-    context.devices().set_control_hook([&manager](double time, double period) { manager.update(time, period); }, hook_period);
+    srf_control::JointTrajectoryControllerNode arm(context, control, "arm_controller", {{"update_rate", 1.0 / hook_period}, {"joints", std::vector<std::string>{"joint1", "joint2", "joint3", "joint4"}}});
     CHECK(context.devices().start());
     opencr.start();
     CHECK(wait_for([&] { return opencr.is_connected(); }));

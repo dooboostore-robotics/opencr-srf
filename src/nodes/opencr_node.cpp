@@ -2,9 +2,9 @@
 
 #include <utility>
 
-#include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_base_hardware.hpp"
-#include "opencr_srf/opencr_imu_sensor.hpp"
+#include "opencr_srf/devices/control/opencr_control.hpp"
+#include "opencr_srf/hardware/opencr_base_hardware.hpp"
+#include "opencr_srf/devices/sensor/opencr_imu_sensor.hpp"
 #include "srf_engine/device/device_manager.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/util/strings.hpp"

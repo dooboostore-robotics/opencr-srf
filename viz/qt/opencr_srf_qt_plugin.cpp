@@ -69,6 +69,7 @@ OpenCrQtPlugin::OpenCrQtPlugin(std::string status_name)
       state_(std::make_shared<State>()) {}
 
 void OpenCrQtPlugin::initialize(srf_viz::qt::VizHost& host) {
+  host.add_lang(OPENCR_SRF_LANG);
   host_ = &host;
   host.model().node().subscribe<srf_engine::msgs::DiagnosticArray>(
       "diagnostics",

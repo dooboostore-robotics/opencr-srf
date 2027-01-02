@@ -1,4 +1,4 @@
-#include "opencr_srf/opencr_hardware.hpp"
+#include "opencr_srf/hardware/opencr_hardware.hpp"
 
 #include <poll.h>
 #include <unistd.h>

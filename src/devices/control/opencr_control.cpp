@@ -1,4 +1,4 @@
-#include "opencr_srf/opencr_control.hpp"
+#include "opencr_srf/devices/control/opencr_control.hpp"
 
 #include <algorithm>
 #include <array>

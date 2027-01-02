@@ -7,8 +7,8 @@
 
 #include "opencr_srf/nodes/opencr_node.hpp"
 #include "opencr_srf/nodes/torque_node.hpp"
-#include "opencr_srf/opencr_control.hpp"
-#include "opencr_srf/opencr_base_hardware.hpp"
+#include "opencr_srf/devices/control/opencr_control.hpp"
+#include "opencr_srf/hardware/opencr_base_hardware.hpp"
 #include "srf_engine/device/device_manager.hpp"
 #include "srf_engine/time/simulated_time_source.hpp"
 #include "test_framework.hpp"

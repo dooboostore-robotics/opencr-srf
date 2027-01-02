@@ -13,8 +13,8 @@
 #include <thread>
 #include <vector>
 #include "opencr_srf/nodes/e_stop_node.hpp"
-#include "opencr_srf/opencr_base_hardware.hpp"
-#include "opencr_srf/opencr_hardware.hpp"
+#include "opencr_srf/hardware/opencr_base_hardware.hpp"
+#include "opencr_srf/hardware/opencr_hardware.hpp"
 #include "srf_engine/action/action_client.hpp"
 #include "srf_engine/action/action_server.hpp"
 #include "srf_engine/context.hpp"

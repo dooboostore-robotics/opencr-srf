@@ -32,6 +32,7 @@ OpenCrWebPlugin::OpenCrWebPlugin(const std::string& status_name)
 
 void OpenCrWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   host.add_www(OPENCR_SRF_VIZ_WEB_WWW);
+  host.add_lang(OPENCR_SRF_LANG);
   host.add_topic({"imu", srf_engine::net::Kind::Imu, srf_engine::QOS_SENSOR_DATA});  // the board's IMU (was in srf-viz's default list)
 }
 

@@ -1,4 +1,4 @@
-#include "opencr_srf/simulator/simulated_opencr_hardware.hpp"
+#include "opencr_srf/simulator/hardware/simulated_opencr_hardware.hpp"
 
 #include <algorithm>
 #include <cmath>

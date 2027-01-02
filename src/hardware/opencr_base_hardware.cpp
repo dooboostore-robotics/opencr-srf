@@ -1,4 +1,4 @@
-#include "opencr_srf/opencr_base_hardware.hpp"
+#include "opencr_srf/hardware/opencr_base_hardware.hpp"
 
 #include <algorithm>
 #include <limits>

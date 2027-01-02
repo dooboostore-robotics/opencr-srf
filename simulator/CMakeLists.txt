@@ -4,7 +4,7 @@
 #   add_subdirectory(<opencr-srf>/simulator ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_simulator)
 # Adding it twice is safe.
 if(TARGET srf_simulator::srf_simulator AND TARGET opencr_srf::opencr_srf AND NOT TARGET opencr_srf_simulator)
-  add_library(opencr_srf_simulator STATIC src/simulated_opencr_hardware.cpp)
+  add_library(opencr_srf_simulator STATIC src/hardware/simulated_opencr_hardware.cpp)
   add_library(opencr_srf::simulator ALIAS opencr_srf_simulator)
   target_include_directories(opencr_srf_simulator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(opencr_srf_simulator PUBLIC opencr_srf::opencr_srf srf_simulator::srf_simulator)

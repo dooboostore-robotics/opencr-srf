@@ -13,7 +13,7 @@
 
 #include "srf_engine/msgs.hpp"
 
-#include "opencr_srf/opencr_base_hardware.hpp"
+#include "opencr_srf/hardware/opencr_base_hardware.hpp"
 
 #include "opencr_srf/opencr_protocol.hpp"
 

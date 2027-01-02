@@ -15,6 +15,7 @@ OpenCrTuiPlugin::OpenCrTuiPlugin(std::string status_name, std::string menu_key)
 OpenCrTuiPlugin::~OpenCrTuiPlugin() = default;
 
 void OpenCrTuiPlugin::install(srf_viz::tui::App& app) {
+  app.add_lang(OPENCR_SRF_LANG);
   status_ = std::make_unique<srf_viz::core::DeviceStatus>(app.store(), status_name_);
   const srf_viz::core::DeviceStatus& status = *status_;
   app.navigator().route("opencr", [&status](const srf_viz::core::Params&) { return std::make_unique<OpenCrPage>(status); });

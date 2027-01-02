@@ -249,13 +249,13 @@ Add the library to your build as in [Getting started › 7](#7-use-it-in-your-pr
 
 ```cpp
 #include "opencr_srf/nodes/opencr_node.hpp"
-#include "opencr_srf/opencr_hardware.hpp"
+#include "opencr_srf/hardware/opencr_hardware.hpp"
 #include "srf_engine/device/device_manager.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
 opencr_srf::OpenCrNode opencr(context,
     std::make_unique<opencr_srf::OpenCrHardware>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
-// controllers (srf_control::ControllerManagerNode) claim opencr.control()'s interfaces; then start the loops:
+// make the controllers of srf-control here, e.g. srf_control::DiffDriveControllerNode(context, opencr.control()); then start the loops:
 context.devices().start();
 // when done, before the nodes go: context.devices().stop()
 ```
@@ -318,7 +318,7 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`, which b
 
 Implement `opencr_srf::OpenCrBaseHardware` on top of your physics engine and hand a reference to the same `OpenCrNode` (`OpenCrNode node(context, my_sim_board);` — borrowed, not owned). Controllers, odometry and everything above see the same interfaces as on the real robot.
 
-`simulator/` has such a board for [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator): `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/simulated_opencr_hardware.hpp`), a simulator plugin that uses the robot's `DriveMount` and, when there is one, its `ArmMount`. It adds the encoder steps, IMU noise and bias, and motor currents.
+`simulator/` has such a board for [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator): `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/hardware/simulated_opencr_hardware.hpp`), a simulator plugin that uses the robot's `DriveMount` and, when there is one, its `ArmMount`. It adds the encoder steps, IMU noise and bias, and motor currents.
 
 ```cmake
 add_subdirectory(<path>/opencr-srf/simulator ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_simulator)  # after srf-simulator
@@ -338,8 +338,8 @@ Not measured yet on a robot: CPU load, the delay from a command to the wheels, I
 ## Layout
 
 ```
-include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_base_hardware.hpp  opencr_protocol.hpp  opencr_hardware.hpp  opencr_control.hpp  opencr_imu_sensor.hpp
-src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_hardware.cpp  opencr_control.cpp  opencr_imu_sensor.cpp
+include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  hardware/opencr_base_hardware.hpp  opencr_protocol.hpp  hardware/opencr_hardware.hpp  devices/control/opencr_control.hpp  devices/sensor/opencr_imu_sensor.hpp
+src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  hardware/opencr_hardware.cpp  devices/control/opencr_control.cpp  devices/sensor/opencr_imu_sensor.cpp
 tests/               test_opencr.cpp  test_opencr_hardware.cpp  test_opencr_node.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules

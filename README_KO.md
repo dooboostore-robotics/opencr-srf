@@ -249,13 +249,13 @@ target_link_libraries(my_robot PRIVATE opencr_srf::opencr_srf)
 
 ```cpp
 #include "opencr_srf/nodes/opencr_node.hpp"
-#include "opencr_srf/opencr_hardware.hpp"
+#include "opencr_srf/hardware/opencr_hardware.hpp"
 #include "srf_engine/device/device_manager.hpp"
 
 constexpr double kWheelRadius = 0.033, kWheelSeparation = 0.287;   // TurtleBot3 Waffle Pi
 opencr_srf::OpenCrNode opencr(context,
     std::make_unique<opencr_srf::OpenCrHardware>(kWheelRadius, kWheelSeparation, "/dev/opencr"));
-// controller 들(srf_control::ControllerManagerNode)이 opencr.control() 의 interface 를 claim 한 뒤, 루프를 시작:
+// 여기서 srf-control 의 controller 들을 만든다 (예: srf_control::DiffDriveControllerNode(context, opencr.control())). 그다음 루프를 시작:
 context.devices().start();
 // 끝낼 때, 노드를 없애기 전에: context.devices().stop()
 ```
@@ -318,7 +318,7 @@ target_link_libraries(my_viz_web PRIVATE opencr_srf::viz_web)   # 또는 opencr_
 
 물리 엔진 위에 `opencr_srf::OpenCrBaseHardware` 를 구현하고, 그 참조를 같은 `OpenCrNode` 에 넘긴다 (`OpenCrNode node(context, my_sim_board);` — 빌려 쓰는 것이지 소유하지 않음). controller, odometry 와 그 위의 모든 것이 실제 로봇과 똑같은 인터페이스를 보게 된다.
 
-`simulator/` 에 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) 용으로 그런 보드가 있다: `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/simulated_opencr_hardware.hpp`), 로봇의 `DriveMount` 와, 있으면 `ArmMount` 를 쓰는 시뮬레이터 플러그인이다. 엔코더 눈금, IMU 잡음과 바이어스, 모터 전류를 더한다.
+`simulator/` 에 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) 용으로 그런 보드가 있다: `opencr_srf::simulator::SimulatedOpenCrHardware` (`opencr_srf/simulator/hardware/simulated_opencr_hardware.hpp`), 로봇의 `DriveMount` 와, 있으면 `ArmMount` 를 쓰는 시뮬레이터 플러그인이다. 엔코더 눈금, IMU 잡음과 바이어스, 모터 전류를 더한다.
 
 ```cmake
 add_subdirectory(<path>/opencr-srf/simulator ${CMAKE_CURRENT_BINARY_DIR}/opencr_srf_simulator)  # srf-simulator 뒤에
@@ -338,8 +338,8 @@ target_link_libraries(my_simulator PRIVATE opencr_srf::simulator)   # 부저를 
 ## 디렉터리 구조
 
 ```
-include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  opencr_base_hardware.hpp  opencr_protocol.hpp  opencr_hardware.hpp  opencr_control.hpp  opencr_imu_sensor.hpp
-src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  opencr_hardware.cpp  opencr_control.cpp  opencr_imu_sensor.cpp
+include/opencr_srf/  nodes/opencr_node.hpp  nodes/torque_node.hpp  buzzer.hpp  hardware/opencr_base_hardware.hpp  opencr_protocol.hpp  hardware/opencr_hardware.hpp  devices/control/opencr_control.hpp  devices/sensor/opencr_imu_sensor.hpp
+src/                 nodes/opencr_node.cpp  nodes/torque_node.cpp  opencr_protocol.cpp  hardware/opencr_hardware.cpp  devices/control/opencr_control.cpp  devices/sensor/opencr_imu_sensor.cpp
 tests/               test_opencr.cpp  test_opencr_hardware.cpp  test_opencr_node.cpp
 firmware/            turtlebot_opencr/ (Arduino sketch) + setup/compile/upload scripts
 udev/                99-opencr.rules

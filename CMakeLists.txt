@@ -24,11 +24,11 @@ option(OPENCR_SRF_BUILD_TESTS "Build opencr_srf tests" ${PROJECT_IS_TOP_LEVEL})
 
 # OpenCR device (serial line protocol), the ros2_control-style hardware interface (wheels + arm) and the IMU sensor node.
 add_library(opencr_srf STATIC
-  src/opencr_base_hardware.cpp
+  src/hardware/opencr_base_hardware.cpp
   src/opencr_protocol.cpp
-  src/opencr_hardware.cpp
-  src/opencr_control.cpp
-  src/opencr_imu_sensor.cpp
+  src/hardware/opencr_hardware.cpp
+  src/devices/control/opencr_control.cpp
+  src/devices/sensor/opencr_imu_sensor.cpp
   src/nodes/e_stop_node.cpp
   src/nodes/opencr_node.cpp
   src/nodes/torque_node.cpp)

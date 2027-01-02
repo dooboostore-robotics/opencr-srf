@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking**: the headers are in the folders that all drivers have: `opencr_base_hardware.hpp`, `opencr_hardware.hpp` are in `opencr_srf/hardware/`, `opencr_control.hpp` is in `opencr_srf/devices/control/`, `opencr_imu_sensor.hpp` is in `opencr_srf/devices/sensor/`. The stand-in of the simulator is in `opencr_srf/simulator/hardware/`. Classes are unchanged.
+- The texts of the viewer plugins are in `configs/lang/` (were in `artifacts/lang/`). A plugin gives the folder to the viewer (`add_lang` of srf-viz), so they are read at start and not built in.
 - `battery_percent(volts)` (`opencr_srf/battery_percent.hpp`) tells how full the battery is; the viewers use it. The battery of the simulated board sags by 0.2 V at full speed, not by 2 V.
 - **Breaking**: `OpenCrNode` takes no `ControlManager`: it registers the wheels, the arm and the IMU with `context.devices()`. The library needs only srf-engine; srf-control is for the tests.
 - **Breaking**: one pattern for the names of all drivers: `OpenCrDevice` → `OpenCrBaseHardware`, `OpenCrSerial` → `OpenCrHardware`, `OpenCrImu` → `OpenCrImuSensor`, `SimulatedOpenCr` → `SimulatedOpenCrHardware`, and their files likewise (`..._hardware`, `..._sensor`); the folder `sim/` is `simulator/` (`opencr_srf/simulator/`, target `opencr_srf::simulator`, namespace `simulator`).
